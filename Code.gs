@@ -998,5 +998,5 @@ function confirmSentenceScore_(exam, payload) {
 function cleanMatchingLayout_(layout) {
   if(!layout || typeof layout!=="object")return null;
   function point(p) {return p && typeof p.x==="number" && isFinite(p.x) && typeof p.y==="number" && isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:null;}
-  return {sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(function(items){return Array.isArray(items)?items.slice(0,30).map(point):[];}):[]};
+  return {chain:layout.chain===true,direction:layout.direction==="vertical"?"vertical":"horizontal",sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(function(items){return Array.isArray(items)?items.slice(0,30).map(point):[];}):[]};
 }
