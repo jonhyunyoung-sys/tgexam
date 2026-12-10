@@ -24,6 +24,7 @@ function buildSafeExam_(exam) {
       choices: q.choices || [],
       choice_labels: Array.isArray(q.choice_labels) ? q.choice_labels.slice(0, (q.choices || []).length).map(String) : [],
       images: q.images || [],
+      matching_layout: cleanMatchingLayout_(q.matching_layout),
       response_items: (Array.isArray(q.response_items) ? q.response_items : []).map(function (item) {
         return { label: String(item.label || "답"), text: String(item.text || ""), type: ["choice","short","sentence","ox"].indexOf(item.type)>=0?item.type:"", choices: Array.isArray(item.choices) ? item.choices.map(String) : [],choice_labels:Array.isArray(item.choice_labels)?item.choice_labels.map(String):[] };
       }),
@@ -992,4 +993,10 @@ function confirmSentenceScore_(exam, payload) {
   grade.details.forEach(function (d) { var ci = headers.indexOf(d.num + "번");if (ci >= 0) row[ci] = resultQuestionCell_(d); });
   sh.getRange(rowIndex + 1, 1, 1, headers.length).setValues([row]);
   return { ok: true, pending_count: grade.pending_count, total_earned: grade.total_earned };
+}
+
+function cleanMatchingLayout_(layout) {
+  if(!layout || typeof layout!=="object")return null;
+  function point(p) {return p && typeof p.x==="number" && isFinite(p.x) && typeof p.y==="number" && isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:null;}
+  return {sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(function(items){return Array.isArray(items)?items.slice(0,30).map(point):[];}):[]};
 }

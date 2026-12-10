@@ -482,26 +482,35 @@ function matchingQuestionGroup(q) {
 }
 function matchingY(index,count,height) {return (index+.5)*height/Math.max(1,count);}
 function matchingPath(y1,y2,x2=700) {return `M 300 ${y1} C 450 ${y1},550 ${y2},${x2} ${y2}`;}
+function matchingBoardPath(board,row,target,point=null) {
+  if(!board.custom)return matchingPath(matchingY(row,board.rows.length,board.height),point?point.y:matchingY(target,board.choices.length,board.height),point?point.x:700);
+  const a=board.sourcePoints[row],b=point || board.targetPoints[target];return `M ${a.x} ${a.y} L ${b.x} ${b.y}`;
+}
 function matchingLinesHtml(board) {
   return board.rows.map((row,i)=>{
     const value=Number(readResponseParts(answers[String(row.qNum)])[row.part]);
     if(!Number.isInteger(value) || value<1 || value>board.choices.length)return "";
-    return `<path d="${matchingPath(matchingY(i,board.rows.length,board.height),matchingY(value-1,board.choices.length,board.height))}" fill="none" stroke="${matchingColors[i%matchingColors.length]}" stroke-width="3" vector-effect="non-scaling-stroke" />`;
+    return `<path d="${matchingBoardPath(board,i,value-1)}" fill="none" stroke="${matchingColors[i%matchingColors.length]}" stroke-width="3" vector-effect="non-scaling-stroke" />`;
   }).join("");
 }
 function matchingBoardHtml(questions,stage=null) {
   const q=questions[0];
-  if(stage===null && q.response_items?.some((item)=>item.choices?.length))return q.response_items.map((item,i)=>`<section><h4>${i+1}단 · ${escapeHtml(item.label)}</h4>${matchingBoardHtml(questions,i)}</section>`).join("");
-  const id=`match-${Number(q.num)}${stage===null?"":`-stage-${stage}`}`,rows=questions.flatMap((item)=>(item.response_items || []).flatMap((part,i)=>stage!==null && i!==stage?[]:[{qNum:item.num,part:i,label:`${item.source_label || item.num}번${item.response_items.length>1?` ${part.label || `답 ${i+1}`}`:""}${!imageQuestion(item) && part.text?` · ${contentLineBreaks(part.text)}`:""}`}]));
+  if(stage===null && q.response_items?.some((item)=>item.choices?.length))return q.response_items.map((item,i)=>`<section><h4>${escapeHtml(item.label)}</h4>${matchingBoardHtml(questions,i)}</section>`).join("");
+  const id=`match-${Number(q.num)}${stage===null?"":`-stage-${stage}`}`,rows=questions.flatMap((item)=>(item.response_items || []).flatMap((part,i)=>stage!==null && i!==stage?[]:[{qNum:item.num,part:i,label:`${item.source_label || item.num}번${stage===null && item.response_items.length>1?` ${part.label || `답 ${i+1}`}`:""}${!imageQuestion(item) && part.text?` · ${contentLineBreaks(part.text)}`:""}`}]));
   const options=stage!==null && q.response_items[stage].choices?.length?q.response_items[stage]:q;
   const choices=(options.choices || []).map((value,i)=>({value:String(i+1),label:`${optionLabel(options,i)}${imageQuestion(q)?"":" "+choiceDisplayText(options,i,value)}`}));
   if(!rows.length || !choices.length)return '<p>연결할 항목이 없습니다. 선생님께 문의해 주세요.</p>';
-  const height=Math.max(220,Math.max(rows.length,choices.length)*64),board={id,rows,choices,height};matchingBoards.set(id,board);
-  return `<p style="font-size:.85rem;color:var(--muted);">원본 그림의 번호를 보고 왼쪽 항목에서 오른쪽 보기까지 끌어 선을 연결하세요. 왼쪽과 오른쪽을 차례로 클릭·터치해도 됩니다.</p>
+  const custom=questions.some(item=>item.matching_layout && (item.matching_layout.sources?.some(Boolean) || item.matching_layout.targets?.some(items=>items?.some(Boolean))));
+  const height=custom?Math.max(300,Math.max(rows.length,choices.length)*72):Math.max(220,Math.max(rows.length,choices.length)*64),board={id,rows,choices,height,custom};
+  const point=(p,fallback)=>p && Number.isFinite(p.x) && Number.isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x))*10,y:Math.max(8,Math.min(92,p.y))*height/100}:fallback;
+  board.sourcePoints=rows.map((row,i)=>point(questions.find(item=>String(item.num)===String(row.qNum))?.matching_layout?.sources?.[row.part],{x:150,y:matchingY(i,rows.length,height)}));
+  board.targetPoints=choices.map((_,i)=>point(q.matching_layout?.targets?.[stage ?? 0]?.[i],{x:850,y:matchingY(i,choices.length,height)}));matchingBoards.set(id,board);
+  const position=(p,i,count)=>custom?`left:${p.x/10}%;right:auto;top:${p.y*100/height}%;width:24%;transform:translate(-50%,-50%);`:`top:${(i+.5)*100/count}%;`;
+  return `<p style="font-size:.85rem;color:var(--muted);">문항 항목에서 알맞은 보기로 끌어 선을 연결하세요. 두 항목을 차례로 클릭·터치해도 됩니다.</p>
     <div id="${id}" class="matching-board" style="height:${height}px;" onpointermove="moveMatchingDrag(event)" onpointerup="endMatchingDrag(event)" onpointercancel="cancelMatchingDrag(event)" onlostpointercapture="cancelMatchingDrag(event)">
     <svg viewBox="0 0 1000 ${height}" preserveAspectRatio="none" aria-hidden="true"><g id="${id}-lines">${matchingLinesHtml(board)}</g><path id="${id}-preview" style="display:none;" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" /></svg>
-    ${rows.map((row,i)=>`<button type="button" draggable="false" id="${id}-source-${i}" class="matching-node matching-source" style="top:${(i+.5)*100/rows.length}%;" onpointerdown="startMatchingDrag(event,'${id}',${i})" onclick="selectMatchingSource('${id}',${i})" aria-pressed="false">${escapeHtml(row.label)} ●</button>`).join("")}
-    ${choices.map((choice,i)=>`<button type="button" id="${id}-target-${i}" class="matching-node matching-target" style="top:${(i+.5)*100/choices.length}%;" data-value="${choice.value}" onclick="connectMatchingTarget('${id}',${i})"><span aria-hidden="true">● </span><span>${escapeHtml(choice.label)}</span></button>`).join("")}</div>
+    ${rows.map((row,i)=>`<button type="button" draggable="false" id="${id}-source-${i}" class="matching-node matching-source" style="${position(board.sourcePoints[i],i,rows.length)}touch-action:none;" onpointerdown="startMatchingDrag(event,'${id}',${i})" onclick="selectMatchingSource('${id}',${i})" aria-pressed="false">${escapeHtml(row.label)} ●</button>`).join("")}
+    ${choices.map((choice,i)=>`<button type="button" id="${id}-target-${i}" class="matching-node matching-target" style="${position(board.targetPoints[i],i,choices.length)}" data-value="${choice.value}" onclick="connectMatchingTarget('${id}',${i})"><span aria-hidden="true">● </span><span>${escapeHtml(choice.label)}</span></button>`).join("")}</div>
     <div class="matching-actions">${rows.map((row,i)=>`<button type="button" onclick="clearMatchingAnswer('${id}',${i})">${escapeHtml(row.label)} 연결 지우기</button>`).join("")}</div>
     <div id="${id}-status" style="font-size:.85rem;line-height:1.8;margin:8px 0;" aria-live="polite">${matchingStatusText(board)}</div>${q.partial_credit && q.response_items.length>1?'<small>답칸별 부분 점수가 적용됩니다.</small>':""}`;
 }
@@ -549,7 +558,7 @@ function moveMatchingDrag(event) {
   if(!matchingDrag || event.pointerId!==matchingDrag.pointerId || examSubmitted)return;
   event.preventDefault();const board=matchingBoards.get(matchingDrag.id),point=matchingPointerPoint(event,board);
   if(Math.hypot(event.clientX-matchingDrag.x,event.clientY-matchingDrag.y)>4)matchingDrag.moved=true;
-  const path=document.getElementById(`${board.id}-preview`);if(path){path.style.display="";path.setAttribute?.("d",matchingPath(matchingY(matchingDrag.row,board.rows.length,board.height),point.y,point.x));}
+  const path=document.getElementById(`${board.id}-preview`);if(path){path.style.display="";path.setAttribute?.("d",matchingBoardPath(board,matchingDrag.row,0,point));}
 }
 function endMatchingDrag(event) {
   if(!matchingDrag || event.pointerId!==matchingDrag.pointerId)return;
@@ -558,7 +567,10 @@ function endMatchingDrag(event) {
   if(examSubmitted){matchingActive=null;return;}
   const point=matchingPointerPoint(event,board);
   const moved=drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4;
-  const target=board.choices.findIndex((_,i)=>point.x>=680 && point.x<=1000 && Math.abs(point.y-matchingY(i,board.choices.length,board.height))<=26);
+  const target=board.choices.findIndex((_,i)=>{
+    if(!board.custom)return point.x>=680 && point.x<=1000 && Math.abs(point.y-matchingY(i,board.choices.length,board.height))<=26;
+    const rect=document.getElementById(`${board.id}-target-${i}`)?.getBoundingClientRect();return rect && event.clientX>=rect.left && event.clientX<=rect.right && event.clientY>=rect.top && event.clientY<=rect.bottom;
+  });
   if(moved && target>=0){matchingActive={id:drag.id,row:drag.row};connectMatchingTarget(drag.id,target);}
   else if(moved)matchingActive=null;
   if(moved)matchingSuppressClickUntil=Date.now()+250;

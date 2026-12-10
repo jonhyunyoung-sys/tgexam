@@ -660,6 +660,11 @@ function extractInlineChoices(line) {
 }
 
 function optionLabel(q,index) { return q.choice_labels?.[index] || CIRCLED[index] || String(index+1); }
+function cleanMatchingLayout(layout) {
+  if(!layout || typeof layout!=="object")return null;
+  const point=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:null;
+  return {sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(items=>Array.isArray(items)?items.slice(0,30).map(point):[]):[]};
+}
 function matchingOptions(q,item) { return item?.choices?.length ? item : q; }
 function choiceDisplayText(q,index,value) {
   let text=String(value ?? q.choices?.[index] ?? "").trim();
@@ -1196,7 +1201,7 @@ function splitBlocksToQuestions(blocks) {
     grp.members.forEach((q) => { q.type = "choice"; q.choices = [...choices]; q.images = [...grp.figureUrls];if(Object.keys(grp.choiceLabels).length)q.choice_labels=choices.map((_,i)=>grp.choiceLabels[i] || CIRCLED[i] || String(i+1)); });
     const letters=(grp.symbols || []).filter((s)=>/^[ⓐ-ⓩⒶ-Ⓩ]$/.test(s));
     if(letters.length>=2 && (grp.symbols || []).filter((s)=>/^[①-⑳]$/.test(s)).length>=2) {
-      const names=/목적지.*교통수단/.test(grp.prompt)?["목적지","교통수단"]:["1단 연결","2단 연결"];
+      const names=/목적지.*교통수단/.test(grp.prompt)?["목적지","교통수단"]:["연결 대상 A","연결 대상 B"];
       const digits=(grp.symbols || []).filter((s)=>/^[①-⑳]$/.test(s));
       grp.members.forEach((q)=>{q.type="matching";q.choices=[...digits];q.choice_labels=[...digits];q.response_items=[{label:names[0]},{label:names[1],choices:[...letters],choice_labels:[...letters]}];});
     }
@@ -2819,7 +2824,7 @@ function buildStudentTrialExam(exam) {
     questions:(exam.questions || []).map((q)=>({num:q.num,type:q.type || "short",multi:Boolean(q.multi),
       prompt:imageQuestion(q)?"":(q.prompt || ""),passage:imageQuestion(q)?"":(q.passage || ""),
       content_mode:q.content_mode,source_label:q.source_label,choices:q.choices || [],choice_labels:q.choice_labels || [],images:q.images || [],
-      points:q.points || 1,partial_credit:Boolean(q.partial_credit),response_items:(q.response_items || []).map((item)=>({label:item.label,text:item.text,type:item.type,choices:item.choices || [],choice_labels:item.choice_labels || []}))}))}));
+      matching_layout:cleanMatchingLayout(q.matching_layout),points:q.points || 1,partial_credit:Boolean(q.partial_credit),response_items:(q.response_items || []).map((item)=>({label:item.label,text:item.text,type:item.type,choices:item.choices || [],choice_labels:item.choice_labels || []}))}))}));
 }
 
 async function handleFiles(fileList) {
@@ -3126,7 +3131,103 @@ function setCheckboxMulti(idx,enabled) {
   for(const scope of ["compact","preview","editor"]) {const input=document.getElementById(`answer-multi-${scope}-${idx}`);if(input)input.checked=q.multi;}
   syncAnswerCheckboxes(idx);markCompactAnswer(idx);updatePreviewAnswerSummary();
 }
+let teacherMatchingGesture=null,teacherMatchingSelected=null,teacherMatchingIgnoreClick=0;
+const teacherMatchingModes=new Map();
+function teacherMatchingGroup(idx) {
+  const q=currentExam.questions[idx];
+  const same=other=>other?.type==="matching" && q.images?.length && JSON.stringify(other.images)===JSON.stringify(q.images) && questionContent(other)===questionContent(q) && JSON.stringify(other.response_items)===JSON.stringify(q.response_items) && JSON.stringify(other.choices)===JSON.stringify(q.choices) && JSON.stringify(other.choice_labels)===JSON.stringify(q.choice_labels);
+  let start=idx,end=idx;while(start>0 && same(currentExam.questions[start-1]))start--;while(end+1<currentExam.questions.length && same(currentExam.questions[end+1]))end++;
+  return Array.from({length:end-start+1},(_,i)=>start+i);
+}
+function teacherMatchingData(idx,stage) {
+  const q=currentExam.questions[idx],group=teacherMatchingGroup(idx),staged=q.response_items.some(item=>item.choices?.length);
+  const rows=group.flatMap(qi=>currentExam.questions[qi].response_items.flatMap((item,part)=>staged && part!==stage?[]:[{qi,part,label:`${currentExam.questions[qi].source_label || currentExam.questions[qi].num}번${!staged && q.response_items.length>1?` ${item.label}`:""}${!imageQuestion(q) && item.text?` · ${contentLineBreaks(item.text)}`:""}`} ]));
+  const options=matchingOptions(q,staged?q.response_items[stage]:null),choices=options.choices.map((v,i)=>`${optionLabel(options,i)}${imageQuestion(q)?"":" "+choiceDisplayText(options,i,v)}`);
+  const point=(p,fallback)=>p && Number.isFinite(p.x) && Number.isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:fallback;
+  const sources=rows.map((r,i)=>point(currentExam.questions[r.qi].matching_layout?.sources?.[r.part],{x:15,y:100*(i+.5)/rows.length}));
+  const targets=choices.map((_,i)=>point(currentExam.questions[group[0]].matching_layout?.targets?.[stage]?.[i],{x:85,y:100*(i+.5)/choices.length}));
+  return {rows,choices,sources,targets,group,height:Math.max(300,Math.max(rows.length,choices.length)*72)};
+}
+function teacherMatchingLines(data) {
+  return data.rows.map((row,i)=>{const value=Number(responseValues(currentExam.questions[row.qi])[row.part]),a=data.sources[i],b=data.targets[value-1];return b?`<path d="M ${a.x*10} ${a.y*data.height/100} L ${b.x*10} ${b.y*data.height/100}" stroke="#2563eb" stroke-width="3" fill="none" vector-effect="non-scaling-stroke" />`:"";}).join("");
+}
+function teacherMatchingHtml(q,idx,scope) {
+  const stages=q.response_items.some(item=>item.choices?.length)?q.response_items.map((_,i)=>i):[0];
+  return `<div class="teacher-matching-editor" data-matching-idx="${idx}" data-matching-scope="${scope}" style="width:100%;min-width:0;">${stages.map(stage=>{
+    const d=teacherMatchingData(idx,stage),id=`teacher-match-${scope}-${idx}-${stage}`,mode=teacherMatchingModes.get(`${idx}-${stage}`) || "connect";
+    const node=(kind,i,label,p)=>`<button type="button" draggable="false" data-match-kind="${kind}" data-match-index="${i}" aria-label="${escapeHtml(label)}${mode==="layout"?" 위치 이동":" 연결"}" style="position:absolute;left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%);width:24%;min-height:44px;padding:8px 4px;border:2px solid ${kind==="source"?"#2563eb":"#15803d"};border-radius:10px;background:white;overflow-wrap:anywhere;font:inherit;touch-action:none;cursor:${mode==="layout"?"grab":"crosshair"};" onpointerdown="startTeacherMatching(event,${idx},${stage},'${scope}','${kind}',${i})" onclick="clickTeacherMatching(${idx},${stage},'${scope}','${kind}',${i})" onkeydown="keyTeacherMatching(event,${idx},${stage},'${scope}','${kind}',${i})">${escapeHtml(label)} ●</button>`;
+    return `<section style="width:100%;"><h4>${escapeHtml(stages.length>1?q.response_items[stage].label:"선 잇기")}</h4><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;" role="group" aria-label="연결판 편집 방식"><button type="button" class="btn btn-sm ${mode==="layout"?"btn-blue":"btn-light"}" aria-pressed="${mode==="layout"}" onclick="setTeacherMatchingMode(${idx},${stage},'layout')">항목 배치</button><button type="button" class="btn btn-sm ${mode==="connect"?"btn-blue":"btn-light"}" aria-pressed="${mode==="connect"}" onclick="setTeacherMatchingMode(${idx},${stage},'connect')">정답 연결</button><button type="button" class="btn btn-light btn-sm" onclick="presetTeacherMatching(${idx},${stage},'horizontal')">가로 배치 ↔</button><button type="button" class="btn btn-light btn-sm" onclick="presetTeacherMatching(${idx},${stage},'vertical')">세로 배치 ↕</button></div><p>${mode==="layout"?"항목을 원하는 위치로 끌어 놓으세요. 키보드 방향키로도 옮길 수 있습니다. 학생에게도 같은 위치로 표시됩니다.":"문항 항목에서 알맞은 보기로 선을 끌어 이으면 정답이 됩니다. 두 항목을 차례로 눌러도 됩니다."}</p><div id="${id}" style="position:relative;width:100%;height:${d.height}px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;" onpointermove="moveTeacherMatching(event)" onpointerup="endTeacherMatching(event)" onpointercancel="cancelTeacherMatching(event)" onlostpointercapture="cancelTeacherMatching(event)"><svg viewBox="0 0 1000 ${d.height}" preserveAspectRatio="none" style="position:absolute;width:100%;height:100%;pointer-events:none;" aria-hidden="true"><g id="${id}-lines">${teacherMatchingLines(d)}</g><path id="${id}-preview" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="6 4" /></svg>${d.rows.map((r,i)=>node("source",i,r.label,d.sources[i])).join("")}${d.choices.map((label,i)=>node("target",i,label,d.targets[i])).join("")}</div><div aria-live="polite" style="margin:8px 0;">${d.rows.map((r,i)=>{const v=Number(responseValues(currentExam.questions[r.qi])[r.part]);return `${escapeHtml(r.label)} → ${escapeHtml(d.choices[v-1] || "미연결")} <button type="button" class="btn btn-light btn-sm" aria-label="${escapeHtml(r.label)} 연결 지우기" onclick="clearTeacherMatching(${idx},${stage},${i})">연결 지우기</button>`;}).join(" · ")}</div></section>`;
+  }).join("")}</div>`;
+}
+function refreshTeacherMatching() {
+  document.querySelectorAll?.('.teacher-matching-editor').forEach(el=>{const idx=Number(el.dataset.matchingIdx),scope=el.dataset.matchingScope;el.outerHTML=teacherMatchingHtml(currentExam.questions[idx],idx,scope);});
+}
+function setTeacherMatchingMode(idx,stage,mode) {teacherMatchingModes.set(`${idx}-${stage}`,mode);teacherMatchingSelected=null;refreshTeacherMatching();}
+function saveTeacherMatchingPosition(idx,stage,kind,i,p) {
+  const d=teacherMatchingData(idx,stage),point={x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))};
+  const set=(q,key,n,value)=>{q.matching_layout ||= {};q.matching_layout[key] ||= [];q.matching_layout[key][n]=value;};
+  if(kind==="source"){const row=d.rows[i];if(row)set(currentExam.questions[row.qi],"sources",row.part,point);}
+  else if(d.choices[i]!==undefined)d.group.forEach(qi=>{const q=currentExam.questions[qi];q.matching_layout ||= {};q.matching_layout.targets ||= [];q.matching_layout.targets[stage] ||= [];q.matching_layout.targets[stage][i]=point;});
+}
+function presetTeacherMatching(idx,stage,direction) {
+  const d=teacherMatchingData(idx,stage);
+  teacherMatchingModes.set(`${idx}-${stage}`,"layout");
+  for(const [kind,items] of [["source",d.rows],["target",d.choices]])items.forEach((_,i)=>{
+    const columns=Math.min(3,items.length),rows=Math.ceil(items.length/columns);
+    const p=direction==="vertical"?{x:13+74*(i%columns+.5)/columns,y:rows===1?(kind==="source"?20:80):(kind==="source"?8:58)+34*(Math.floor(i/columns)+.5)/rows}:{x:kind==="source"?15:85,y:8+84*(i+.5)/items.length};
+    saveTeacherMatchingPosition(idx,stage,kind,i,p);
+  });
+  teacherMatchingSelected=null;refreshTeacherMatching();
+}
+function connectTeacherMatching(idx,stage,source,target) {
+  const d=teacherMatchingData(idx,stage),row=d.rows[source];if(!row || d.choices[target]===undefined)return;
+  const q=currentExam.questions[row.qi],values=responseValues(q);values[row.part]=String(target+1);q.answer=JSON.stringify(values);delete q.answer_source;
+  teacherMatchingSelected=null;markCompactAnswer(row.qi);updatePreviewAnswerSummary();refreshTeacherMatching();
+}
+function clearTeacherMatching(idx,stage,source) {
+  const row=teacherMatchingData(idx,stage).rows[source];if(!row)return;
+  const q=currentExam.questions[row.qi],values=responseValues(q);values[row.part]="";q.answer=JSON.stringify(values);delete q.answer_source;
+  teacherMatchingSelected=null;markCompactAnswer(row.qi);updatePreviewAnswerSummary();refreshTeacherMatching();
+}
+function clickTeacherMatching(idx,stage,scope,kind,i) {
+  if(Date.now()<teacherMatchingIgnoreClick || teacherMatchingModes.get(`${idx}-${stage}`)==="layout")return;
+  const selected=teacherMatchingSelected;
+  if(selected && selected.idx===idx && selected.stage===stage && selected.scope===scope && selected.kind!==kind){connectTeacherMatching(idx,stage,kind==="source"?i:selected.i,kind==="target"?i:selected.i);return;}
+  teacherMatchingSelected={idx,stage,scope,kind,i};
+  const board=document.getElementById(`teacher-match-${scope}-${idx}-${stage}`);
+  board?.querySelectorAll?.('[data-match-kind]').forEach(el=>{const active=el.dataset.matchKind===kind && Number(el.dataset.matchIndex)===i;el.style.background=active?"#dbeafe":"white";el.setAttribute('aria-pressed',String(active));});
+}
+function keyTeacherMatching(event,idx,stage,scope,kind,i) {
+  if(teacherMatchingModes.get(`${idx}-${stage}`)!=="layout" || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key))return;
+  event.preventDefault();const d=teacherMatchingData(idx,stage),p={...(kind==="source"?d.sources:d.targets)[i]},step=event.shiftKey?5:1;
+  p.x+=event.key==="ArrowLeft"?-step:event.key==="ArrowRight"?step:0;p.y+=event.key==="ArrowUp"?-step:event.key==="ArrowDown"?step:0;
+  saveTeacherMatchingPosition(idx,stage,kind,i,p);const board=document.getElementById(`teacher-match-${scope}-${idx}-${stage}`),el=board?.querySelector?.(`[data-match-kind="${kind}"][data-match-index="${i}"]`);if(el){const position=(kind==="source"?teacherMatchingData(idx,stage).sources:teacherMatchingData(idx,stage).targets)[i];el.style.left=position.x+"%";el.style.top=position.y+"%";}const lines=document.getElementById(`teacher-match-${scope}-${idx}-${stage}-lines`);if(lines)lines.innerHTML=teacherMatchingLines(teacherMatchingData(idx,stage));
+}
+function startTeacherMatching(event,idx,stage,scope,kind,i) {
+  if(teacherMatchingGesture || event.isPrimary===false || (event.button!==undefined && event.button!==0))return;
+  event.preventDefault();const id=`teacher-match-${scope}-${idx}-${stage}`,board=document.getElementById(id),rect=board.getBoundingClientRect(),d=teacherMatchingData(idx,stage),p=(kind==="source"?d.sources:d.targets)[i];
+  teacherMatchingGesture={idx,stage,scope,kind,i,id,pointerId:event.pointerId,x:event.clientX,y:event.clientY,rect,original:{...p},point:{...p},moved:false,element:event.currentTarget,layout:teacherMatchingModes.get(`${idx}-${stage}`)==="layout",exam:currentExam,question:currentExam.questions[idx]};event.currentTarget.setPointerCapture?.(event.pointerId);
+}
+function moveTeacherMatching(event) {
+  const g=teacherMatchingGesture;if(!g || event.pointerId!==g.pointerId)return;event.preventDefault();
+  if(currentExam!==g.exam || currentExam.questions[g.idx]!==g.question){teacherMatchingGesture=null;return;}
+  if(Math.hypot(event.clientX-g.x,event.clientY-g.y)>4)g.moved=true;
+  if(g.layout){g.point={x:Math.max(13,Math.min(87,g.original.x+(event.clientX-g.x)*100/g.rect.width)),y:Math.max(8,Math.min(92,g.original.y+(event.clientY-g.y)*100/g.rect.height))};g.element.style.left=g.point.x+"%";g.element.style.top=g.point.y+"%";
+    const d=teacherMatchingData(g.idx,g.stage);(g.kind==="source"?d.sources:d.targets)[g.i]=g.point;document.getElementById(g.id+'-lines').innerHTML=teacherMatchingLines(d);
+  }else {const d=teacherMatchingData(g.idx,g.stage),p=g.original;document.getElementById(g.id+'-preview').setAttribute('d',`M ${p.x*10} ${p.y*d.height/100} L ${(event.clientX-g.rect.left)*1000/g.rect.width} ${(event.clientY-g.rect.top)*d.height/g.rect.height}`);}
+}
+function endTeacherMatching(event) {
+  const g=teacherMatchingGesture;if(!g || event.pointerId!==g.pointerId)return;
+  moveTeacherMatching(event);teacherMatchingGesture=null;
+  if(currentExam!==g.exam || currentExam.questions[g.idx]!==g.question){refreshTeacherMatching();return;}
+  if(g.moved){teacherMatchingIgnoreClick=Date.now()+300;if(g.layout)saveTeacherMatchingPosition(g.idx,g.stage,g.kind,g.i,g.point);
+    else {const board=document.getElementById(g.id),other=g.kind==="source"?"target":"source",hit=[...board.querySelectorAll(`[data-match-kind="${other}"]`)].find(el=>{const r=el.getBoundingClientRect();return event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom;});if(hit){const i=Number(hit.dataset.matchIndex);connectTeacherMatching(g.idx,g.stage,g.kind==="source"?g.i:i,g.kind==="target"?g.i:i);return;}}refreshTeacherMatching();
+  }else {teacherMatchingIgnoreClick=Date.now()+300;const previous=teacherMatchingIgnoreClick;teacherMatchingIgnoreClick=0;clickTeacherMatching(g.idx,g.stage,g.scope,g.kind,g.i);teacherMatchingIgnoreClick=previous;}
+  const preview=document.getElementById(g.id+'-preview');preview?.setAttribute('d','');
+}
+function cancelTeacherMatching(event) {if(teacherMatchingGesture?.pointerId!==event.pointerId)return;teacherMatchingGesture=null;teacherMatchingSelected=null;teacherMatchingIgnoreClick=Date.now()+300;refreshTeacherMatching();}
 function compactAnswerInputs(q,idx) {
+  if(q.type==="matching")return teacherMatchingHtml(q,idx,"compact");
   if(q.type==="choice")return answerCheckboxesHtml(q,idx);
   if(!isStructuredQuestion(q))return `<input style="flex:1;min-width:190px;" value="${escapeHtml(q.answer || "")}" placeholder="${q.type==="sentence"?"참고 답안 (선택)":q.multi?"선택할 번호: 1,3":"정답 입력"}" onchange="setCompactAnswer(${idx},this.value)" />`;
   const values=responseValues(q);
@@ -3183,15 +3284,17 @@ function renderCompactAnswerTable(list) {
   }
   let count=0;
   currentExam.questions.forEach((q,idx)=>{
-    if(!all && answerIsComplete(q) && q.type!=="sentence")return;
+    const group=q.type==="matching"?teacherMatchingGroup(idx):[idx];
+    if(idx!==group[0])return;
+    if(!all && group.every(qi=>answerIsComplete(currentExam.questions[qi])) && q.type!=="sentence")return;
     count++;
     const row=document.createElement("div");row.className="answer-row";
-    row.innerHTML=`<div class="answer-row-header"><strong>${q.num}번 · ${escapeHtml(types[q.type] || q.type)}</strong><span id="answer-status-${idx}" class="${answerIsComplete(q)?"answer-ready":"answer-missing"}">${answerIsComplete(q)?"입력 완료":"미입력"}</span><button type="button" class="btn btn-light btn-sm" onclick="focusQuestion(${idx})">유형·내용 수정</button></div>
+    row.innerHTML=`<div class="answer-row-header"><strong>${group.map(qi=>currentExam.questions[qi].num).join("·")}번 · ${escapeHtml(types[q.type] || q.type)}</strong>${group.map(qi=>`<span>${group.length>1?`${currentExam.questions[qi].num}번 `:""}<span id="answer-status-${qi}" class="${answerIsComplete(currentExam.questions[qi])?"answer-ready":"answer-missing"}">${answerIsComplete(currentExam.questions[qi])?"입력 완료":"미입력"}</span></span>`).join("")}<button type="button" class="btn btn-light btn-sm" onclick="focusQuestion(${idx})">유형·내용 수정</button></div>
       ${!imageQuestion(q)?`<div class="answer-question">${escapeHtml(questionContent(q))}</div>`:""}
       ${questionImagesHtml(q,idx)}
       ${questionReviewReasons(q).length?`<div style="color:var(--red);font-size:0.85rem;">${questionReviewReasons(q).map(escapeHtml).join(" · ")}</div>`:""}
       <div class="answer-controls"><button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder(${idx})">원본에서 문제 영역 다시 선택</button>${questionRegionHistory.get(q)?.length?`<button type="button" class="btn btn-light btn-sm" onclick="undoSourceQuestionRegions(${idx})">영역 교체 되돌리기</button>`:""}</div>
-      <div class="answer-controls">${questionNumberInput(q,idx)}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
+      <div class="answer-controls">${group.map(qi=>questionNumberInput(currentExam.questions[qi],qi)).join("")}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
       <div class="answer-controls" id="answer-inputs-${idx}">${compactAnswerInputs(q,idx)}</div>${gradingSettingsHtml(q,idx)}`;
     list.appendChild(row);
   });
@@ -3205,6 +3308,7 @@ function showAnswerKeyPreview() {
 }
 
 function responseEditorHtml(q, idx) {
+  if(q.type==="matching")return matchingStagesEditorHtml(q,idx)+teacherMatchingHtml(q,idx,"editor")+`<details><summary>연결 항목 이름·답칸 수 수정</summary>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">항목 이름 <input value="${escapeHtml(item.label)}" onchange="currentExam.questions[${idx}].response_items[${i}].label=this.value;renderEditorQuestions()" /></label>`).join("")}<button type="button" onclick="addResponseItem(${idx})">항목 추가</button> <button type="button" onclick="removeResponseItem(${idx})">마지막 항목 삭제</button></details>${q.response_items.length>1?`<label><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 연결별 부분 점수</label>`:""}`;
   const values = responseValues(q);
   const rows = q.response_items.map((item, ri)=>{
     const options = q.type === "ox" || item.type==="ox" ? (q.type==="ox"?q.choices:(item.choices || ["O","X"])).map((c)=>[c,c === "O" ? "○ (O)" : c === "X" ? "× (X)" : c])
@@ -3222,13 +3326,17 @@ function responseEditorHtml(q, idx) {
 }
 function matchingStagesEditorHtml(q,idx) {
   const staged=q.response_items.some((item)=>item.choices?.length);
-  return `<label style="display:block;margin:10px 0;"><input type="checkbox" ${staged?"checked":""} onchange="setMatchingStages(${idx},this.checked)" /> 두 단계 잇기 (예: 학생 → 목적지 → 교통수단)</label>${staged?`<p>각 단의 정답을 따로 지정합니다. 학생에게는 단계별 연결판이 표시됩니다.</p>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">${i+1}단 보기 기호 <input aria-label="${i+1}단 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'① | ② | ③':'ⓐ | ⓑ | ⓒ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}`:""}`;
+  return `<label style="display:block;margin:10px 0;"><input type="checkbox" ${staged?"checked":""} onchange="setMatchingStages(${idx},this.checked)" /> 서로 다른 두 종류의 보기 연결 (예: 목적지와 교통수단)</label>${staged?`<p>연결 대상의 이름을 정하고, 보드에서 배치와 정답을 지정하세요.</p>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">연결 대상 이름 <input value="${escapeHtml(item.label)}" onchange="setMatchingLabel(${idx},${i},this.value)" /> 보기 기호 <input aria-label="${escapeHtml(item.label)} 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'① | ② | ③':'ⓐ | ⓑ | ⓒ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}`:""}`;
+}
+function setMatchingLabel(idx,row,value) {
+  const label=String(value).trim();if(!label)return;
+  teacherMatchingGroup(idx).forEach(qi=>{currentExam.questions[qi].response_items[row].label=label;});renderEditorQuestions();
 }
 function setMatchingStages(idx,enabled) {
   const q=currentExam.questions[idx];if(q?.type!=="matching")return;
   const values=responseValues(q);
   if(enabled) {
-    if(q.response_items.length!==1){renderEditorQuestions();return editorNotice("두 단계로 바꾸려면 답칸을 하나로 정리한 뒤 선택하세요. 기존 답칸의 정답을 먼저 확인해 주세요.");}
+    if(q.response_items.length!==1){renderEditorQuestions();return editorNotice("서로 다른 보기를 연결하려면 답칸을 하나로 정리한 뒤 선택하세요. 기존 답칸의 정답을 먼저 확인해 주세요.");}
     q.response_items=[{...q.response_items[0],label:"목적지"},{label:"교통수단",choices:["ⓐ","ⓑ","ⓒ"],choice_labels:["ⓐ","ⓑ","ⓒ"]}];
     q.answer=JSON.stringify([values[0] || "",""]);
   } else {q.response_items=q.response_items.slice(0,1);q.answer=JSON.stringify([values[0] || ""]);}
@@ -3236,13 +3344,16 @@ function setMatchingStages(idx,enabled) {
 }
 function setMatchingStageOptions(idx,row,text) {
   const q=currentExam.questions[idx],labels=String(text).split('|').map((s)=>s.trim()).filter(Boolean);
-  if(labels.length<2 || labels.length>30 || new Set(labels).size!==labels.length) {editorNotice("각 단의 보기 기호를 중복 없이 2~30개 입력해 주세요. |로 구분합니다.");renderEditorQuestions();return;}
-  const previous=matchingOptions(q,q.response_items[row]),oldLabels=previous.choices.map((_,i)=>optionLabel(previous,i));
-  const values=responseValues(q),selected=oldLabels[Number(values[row])-1];
-  const options={choices:[...labels],choice_labels:[...labels]};
-  if(row===0 && !q.response_items[row].choices?.length)Object.assign(q,options);else Object.assign(q.response_items[row],options);
-  values[row]=selected && labels.includes(selected)?String(labels.indexOf(selected)+1):"";
-  q.answer=JSON.stringify(values);renderEditorQuestions();
+  if(labels.length<2 || labels.length>30 || new Set(labels).size!==labels.length) {editorNotice("각 연결 대상의 보기 기호를 중복 없이 2~30개 입력해 주세요. |로 구분합니다.");renderEditorQuestions();return;}
+  teacherMatchingGroup(idx).forEach(qi=>{
+    const member=currentExam.questions[qi],previous=matchingOptions(member,member.response_items[row]),oldLabels=previous.choices.map((_,i)=>optionLabel(previous,i));
+    const values=responseValues(member),selected=oldLabels[Number(values[row])-1],positions=member.matching_layout?.targets?.[row];
+    const options={choices:[...labels],choice_labels:[...labels]};
+    if(row===0 && !member.response_items[row].choices?.length)Object.assign(member,options);else Object.assign(member.response_items[row],options);
+    values[row]=selected && labels.includes(selected)?String(labels.indexOf(selected)+1):"";
+    if(positions)member.matching_layout.targets[row]=labels.map(label=>positions[oldLabels.indexOf(label)] || null);
+    member.answer=JSON.stringify(values);delete member.answer_source;
+  });renderEditorQuestions();
 }
 function setResponseItemType(idx,row,type) {
   if(!["short","sentence","choice","ox"].includes(type))return;
@@ -3360,6 +3471,7 @@ function gradingSettingsHtml(q,idx) {
   </details>`;
 }
 function teacherAnswerInputsHtml(q,idx) {
+  if(q.type==="matching")return teacherMatchingHtml(q,idx,"preview");
   if(q.type==="choice") {
     return `<div style="margin-top:12px;"><label><input type="checkbox" id="answer-multi-preview-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>${answerCheckboxesHtml(q,idx,null,"preview")}</div>`;
   }
