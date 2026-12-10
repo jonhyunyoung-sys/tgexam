@@ -2143,7 +2143,113 @@ async function applyOriginalHwp(doc,parsed,pages,pageImages) {
     return;
   }
   const plans=completeMatchingSource(originalPanelPlan(hwpOriginalPanels(pages,parsed.questions.map((q)=>q.num)),parsed.questions.map((q)=>q.num)),parsed.questions);
+  completeHwpRecoveredTableSources(plans,parsed.questions,pages);
   for(const q of parsed.questions)await set(q,plans.find((p)=>p.number===q.num)?.regions || []);
+}
+
+function completeHwpRecoveredTableSources(plans,questions,pages) {
+  const compact=text=>String(text || "").replace(/\s+/g,"");
+  for(const page of pages)for(const table of page.recovered_tables || []) {
+    for(const q of questions) {
+      // The structural parser keeps a shared table's cell text on each related question.
+      if(!table.texts.every(text=>compact(questionContent(q)).includes(compact(text))))continue;
+      const plan=plans.find(p=>p.number===q.num);if(!plan)continue;
+      const right=table.rect.x+table.rect.width;
+      const marker=page.items.find(it=>it.x0>right && originalMarker(it.str,[q.num])?.kind==="question");
+      const questionTop=mark=>Math.min(mark.y0,...page.items.filter(it=>it.x0>mark.x0 && it.y0>=mark.y0-12 && it.y0<=mark.y0 && /^\s*[A-Z][:：]/.test(it.str)).map(it=>it.y0))-4;
+      const nextMarker=marker?page.items.filter(it=>it.x0>right && it.y0>marker.y0 && originalMarker(it.str,questions.map(q=>q.num))?.kind==="question").sort((a,b)=>a.y0-b.y0)[0]:null;
+      if(marker)for(const region of plan.regions) {
+        if(region.page!==page.number || region.role!=="question")continue;
+        const r=region.rect;
+        if(r.y<table.rect.y+table.rect.height && r.y+r.height>table.rect.y && r.x<right && r.x+r.width>marker.x0) {
+          const end=r.x+r.width;r.x=right+3;r.width=end-r.x;
+          const bottom=Math.min(r.y+r.height,nextMarker?questionTop(nextMarker):Infinity);
+          r.y=Math.min(r.y,questionTop(marker));r.height=bottom-r.y;
+        }
+      }
+      plan.regions.splice(plan.regions.findIndex(r=>r.role==="question")<0?plan.regions.length:plan.regions.findIndex(r=>r.role==="question"),0,
+        {page:page.number,role:"shared",rect:{...table.rect}});
+    }
+  }
+}
+
+async function recoverHwpNestedTables(doc,hwpxFile,pages,HwpDocument) {
+  const unit=96/7200,compact=text=>String(text || "").replace(/\s+/g,"");
+  const zip=await JSZip.loadAsync(await hwpxFile.arrayBuffer());
+  const sectionNames=Object.keys(zip.files).filter(n=>/^Contents\/section\d+\.xml$/i.test(n)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  const headerName=Object.keys(zip.files).find(n=>/^Contents\/header\.xml$/i.test(n));
+  const header=headerName?readHwpxXml(await zip.files[headerName].async("string")):null;
+  const allText=compact(pages.flatMap(p=>p.runs.map(r=>r.text)).join(""));
+  const slots=[];
+  for(const page of pages) {
+    const tree=JSON.parse(doc.getPageLayerTree(page.number-1));
+    const visit=(node,cell=null)=>{
+      if(node.groupKind?.kind==="tableCell")cell=node;
+      for(const op of node.ops || [])if(cell && op.projectionKind==="controlProjection" && !op.text && op.bbox?.height>30 && op.bbox.width>30)slots.push({page,cell,box:op.bbox,used:false});
+      for(const child of node.children || [])visit(child,cell);
+      if(node.child)visit(node.child,cell);
+    };
+    visit(tree.root);
+  }
+  if(!slots.length)return;
+  for(const name of sectionNames) {
+    const xml=readHwpxXml(await zip.files[name].async("string"));
+    for(const table of Array.from(xml.getElementsByTagNameNS("*","tbl"))) {
+      let ancestor=table.parentElement,nested=false;
+      while(ancestor){if(ancestor.localName==="tbl")nested=true;ancestor=ancestor.parentElement;}
+      if(!nested)continue;
+      const cells=Array.from(table.children).filter(n=>n.localName==="tr").flatMap(row=>Array.from(row.children).filter(n=>n.localName==="tc"));
+      const texts=cells.map(cell=>Array.from(cell.getElementsByTagNameNS("*","t")).map(t=>t.textContent).join(" ").trim()).filter(Boolean);
+      if(texts.length<2 || texts.filter(text=>compact(text).length>1 && allText.includes(compact(text))).length>texts.length/2)continue;
+      const size=Array.from(table.children).find(n=>n.localName==="sz");
+      const width=Number(size?.getAttribute("width"))*unit,height=Number(size?.getAttribute("height"))*unit;
+      const candidates=slots.filter(s=>!s.used && Math.abs(s.box.height-height)<Math.max(6,height*.05) && width<s.cell.bounds.width+2 && height<s.cell.bounds.height+2);
+      // Ambiguous geometry is left intact for manual image addition, never guessed.
+      if(candidates.length!==1)continue;
+      const slot=candidates[0],para=table.parentElement.parentElement;
+      if(para.getElementsByTagNameNS("*","tbl").length!==1 || slot.page.layout_repaired)continue;
+      const source=xml.documentElement,sectionProps=source.getElementsByTagNameNS("*","secPr")[0];
+      if(!sectionProps)continue;
+      const isolatedXml=xml.cloneNode(true),section=isolatedXml.documentElement,copy=isolatedXml.importNode(para,true);
+      section.replaceChildren(copy);copy.getElementsByTagNameNS("*","run")[0].prepend(isolatedXml.importNode(sectionProps,true));
+      const archive=await JSZip.loadAsync(await hwpxFile.arrayBuffer());
+      sectionNames.forEach(n=>{if(n!==sectionNames[0])archive.remove(n);});
+      archive.file(sectionNames[0],new XMLSerializer().serializeToString(isolatedXml));
+      let isolated;
+      try {
+        isolated=new HwpDocument(await archive.generateAsync({type:"uint8array"}));
+        const svg=isolated.renderPageSvg(0),info=svgPageInfo(svg,1,isolated.getPageTextLayout(0));
+        const tree=JSON.parse(isolated.getPageLayerTree(0));let bounds=null;
+        const find=node=>{if(node.groupKind?.kind==="table" && !bounds)bounds=node.bounds;for(const c of node.children || [])find(c);if(node.child)find(node.child);};find(tree.root);
+        if(!bounds || !texts.every(text=>compact(info.runs.map(r=>r.text).join("")).includes(compact(text))))continue;
+        const paragraphStyle=Array.from(header?.getElementsByTagNameNS("*","paraPr") || []).find(n=>n.getAttribute("id")===para.getAttribute("paraPrIDRef"));
+        const align=paragraphStyle?.getElementsByTagNameNS("*","align")[0]?.getAttribute("horizontal");
+        const cell=slot.cell.bounds,padding=Math.max(2,(cell.width-slot.box.width)/2);
+        const x=align==="CENTER"?cell.x+(cell.width-bounds.width)/2:align==="RIGHT"?cell.x+cell.width-padding-bounds.width:cell.x+padding;
+        const margin=Array.from(table.children).find(n=>n.localName==="outMargin");
+        const y=slot.box.y+Number(margin?.getAttribute("top") || 0)*unit;
+        if(x<cell.x || x+bounds.width>cell.x+cell.width+1 || y+bounds.height>cell.y+cell.height+1)continue;
+        const crop={x:bounds.x-1,y:bounds.y-1,width:bounds.width+2,height:bounds.height+2};
+        const root=new DOMParser().parseFromString(cropSvgSource(svg,crop),"image/svg+xml").documentElement;
+        // SVG clip IDs are document-wide, including across nested SVG viewports.
+        // Isolated tables reuse the native page's IDs unless they are namespaced.
+        const prefix=`recovered-table-${slot.page.number}-${slots.indexOf(slot)}-`;
+        const ids=new Map(Array.from(root.querySelectorAll("[id]")).map(el=>[el.id,prefix+el.id]));
+        for(const el of [root,...root.querySelectorAll("*")])for(const attr of Array.from(el.attributes)) {
+          let value=attr.value;
+          if(attr.name==="id")value=ids.get(value) || value;
+          else {value=value.replace(/url\(#([^)]*)\)/g,(match,id)=>ids.has(id)?`url(#${ids.get(id)})`:match);if(value.startsWith("#") && ids.has(value.slice(1)))value="#"+ids.get(value.slice(1));}
+          if(value!==attr.value)el.setAttributeNS(attr.namespaceURI,attr.name,value);
+        }
+        root.setAttribute("x",String(x-1));root.setAttribute("y",String(y-1));
+        const pageRoot=new DOMParser().parseFromString(slot.page.svg,"image/svg+xml").documentElement;
+        pageRoot.appendChild(pageRoot.ownerDocument.importNode(root,true));
+        slot.page.svg=new XMLSerializer().serializeToString(pageRoot);
+        (slot.page.recovered_tables ||= []).push({rect:{x:x-2,y:y-2,width:bounds.width+4,height:bounds.height+4},texts});
+        slot.used=true;
+      } finally {isolated?.free();}
+    }
+  }
 }
 
 function repeatedWorksheetQuestions(pageBlocks) {
@@ -2800,8 +2906,10 @@ async function parseHwpFile(file, forcePageMode) {
     const fallbackName = file.name.replace(/\.[^.]+$/, "");
     let parsedCards = null;
     let graphTask = null;
+    let hwpxSource = null;
     try {
       const hwpxFile = /\.hwpx$/i.test(file.name) ? file : new File([doc.exportHwpx()], file.name.replace(/\.hwp$/i, ".hwpx"), { type: "application/hwp+zip" });
+      hwpxSource=hwpxFile;
       const candidate = await parseHwpxStructure(hwpxFile);
       graphTask = candidate.graph_task;
       if(candidate.detected_count>0)parsedCards=candidate;
@@ -2822,8 +2930,13 @@ async function parseHwpFile(file, forcePageMode) {
       }
       svgs.push(page.svg);
       sourcePages.push(page);
-      const imgUrl = await renderSvgToDataUrl(page.svg, 1100);
-      if (imgUrl) pageImages.push(imgUrl);
+    }
+    if(hwpxSource && !graphTask && !parsedCards?.variants?.length && typeof doc.getPageLayerTree==="function") {
+      try {await recoverHwpNestedTables(doc,hwpxSource,sourcePages,HwpDocument);}catch(err){if(parsedCards)(parsedCards.warnings ||= []).push("중첩 표 복구를 완료하지 못했습니다. 원본과 비교하고 빠진 표는 문제별 이미지 추가로 보완해 주세요.");}
+    }
+    for(const page of sourcePages) {
+      svgs[page.number-1]=page.svg;
+      const imgUrl=await renderSvgToDataUrl(page.svg,1100);if(imgUrl)pageImages.push(imgUrl);
     }
 
     {
@@ -3797,6 +3910,8 @@ function renderEditorQuestions() {
     if(editorView==="review" && !questionReviewReasons(q).length)return;
     const card = document.createElement("div");
     card.className = "q-edit-card";
+    card.tabIndex = 0;
+    card.setAttribute("aria-label",`${q.num}번 문제 편집 · 그림 Ctrl+V 붙여넣기`);
     prepareQuestion(q,false);
     const isChoice = q.type === "choice";
     const structured = isStructuredQuestion(q);
@@ -3824,10 +3939,10 @@ function renderEditorQuestions() {
       : "";
     const imgToolsHtml = `
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
-        <label class="btn btn-light btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">🖼️ 그림 파일 추가<input type="file" accept="image/*" multiple style="display:none;" onchange="addImagesFromFiles(${idx}, this)" /></label>
+        <label class="btn btn-light btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">🖼️ 그림 파일 추가<input aria-label="${q.num}번 문제에 그림 파일 추가" type="file" accept="image/*" multiple style="display:none;" onchange="addImagesFromFiles(${idx}, this)" /></label>
         <button type="button" class="btn btn-light btn-sm" onclick="pasteImageFromClipboard(${idx})">📋 클립보드 붙여넣기</button>
-        <input type="text" readonly placeholder="여기를 클릭하고 Ctrl+V로 캡처 그림 붙여넣기" onpaste="handleImagePaste(${idx}, event)" style="flex:1;min-width:210px;padding:5px 9px;font-size:0.8rem;border:1px dashed var(--border);border-radius:7px;background:#f8fafc;color:var(--muted);cursor:text;" />
-      </div>`;
+        <input aria-label="${q.num}번 문제에 그림 붙여넣기" type="text" readonly placeholder="여기를 클릭하고 Ctrl+V로 그림 붙여넣기" onpaste="handleImagePaste(${idx}, event)" style="flex:1;min-width:210px;padding:5px 9px;font-size:0.8rem;border:1px dashed var(--border);border-radius:7px;background:#f8fafc;color:var(--muted);cursor:text;" />
+      </div><p class="question-edit-help">그림을 Ctrl+C로 복사하거나 화면을 캡처한 뒤 위 칸에서 Ctrl+V를 누르세요. 추가한 그림은 이 문제의 기존 그림 아래에 표시됩니다.</p>`;
 
     card.innerHTML = `
       ${focusedQuestionNum!==null?`<button type="button" class="btn btn-light btn-sm" style="margin-bottom:10px;" onclick="setEditorView('answers')">← 정답표로 돌아가기</button>`:""}
@@ -3841,9 +3956,9 @@ function renderEditorQuestions() {
       ${q.content_mode==="image"?"<details><summary>인식한 텍스트 확인 (선택)</summary>":""}
       <div class="field"><label>${q.content_mode==="image"?"분석용 텍스트 (학생에게 표시되지 않음)":"문제 내용 (질문·지문·보기 설명)"}</label><textarea rows="6" placeholder="질문, 지문, 보기 설명을 순서대로 적으세요." onchange="currentExam.questions[${idx}].prompt=this.value;updateReviewSummary()">${escapeHtml(q.prompt || "")}</textarea></div>
       ${q.content_mode==="image"?"</details>":""}
+      <div class="question-image-add"><strong>이 문제에 이미지 추가</strong>${imgToolsHtml}</div>
       ${imgsHtml}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">${cropBtnHtml || `<button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder(${idx})">원본에서 문제 영역 다시 선택</button>`}</div>
-      <details><summary style="cursor:pointer;">이미지 추가·캡처 붙여넣기</summary>${imgToolsHtml}</details>
       </section>
       <section class="question-edit-panel"><h3>2. 답안 방식·채점</h3>
       ${questionTypeOptionsHtml(q,idx)}
@@ -3858,10 +3973,7 @@ function renderEditorQuestions() {
       <div style="display:flex;justify-content:space-between;margin-top:16px;gap:8px;"><button type="button" class="btn btn-primary btn-sm" onclick="setEditorView('answers')">수정 완료 · 정답표로</button><button type="button" class="btn btn-red btn-sm" onclick="deleteQuestion(${idx})">이 문항 삭제</button></div>
     `;
     card.addEventListener("paste", (e) => {
-      const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
-      if (items.some((it) => it.type && it.type.startsWith("image/"))) {
-        handleImagePaste(idx, e);
-      }
+      if(!e.defaultPrevented)handleImagePaste(idx, e);
     });
     list.appendChild(card);
   });
@@ -3924,10 +4036,10 @@ function removeChoice(idx) {
 function removeImage(qIdx, imgIdx) {
   deleteQuestionImage(qIdx,imgIdx);
 }
-async function appendImageSourceToQuestion(qIdx, blobOrDataUrl) {
-  const q = currentExam.questions[qIdx];
+async function appendImageSourceToQuestion(qIdx, blobOrDataUrl, expectedQuestion) {
+  const exam=currentExam,q = expectedQuestion || exam.questions[qIdx];
   if (!q) return false;
-  if (!q.images) q.images = [];
+  if(typeof blobOrDataUrl!=="string" && !blobOrDataUrl?.type?.startsWith("image/"))return false;
   const srcUrl = typeof blobOrDataUrl === "string"
     ? blobOrDataUrl
     : await new Promise((resolve) => {
@@ -3939,18 +4051,25 @@ async function appendImageSourceToQuestion(qIdx, blobOrDataUrl) {
   if (!srcUrl) return false;
   const compressed = await compressImageFromBlobOrCanvas(srcUrl, 760);
   if (!compressed) return false;
+  if(currentExam!==exam || !exam.questions.includes(q))return false;
+  if (!q.images) q.images = [];
   q.images.push(compressed.url);
   return true;
+}
+async function addQuestionImageSources(qIdx,sources,expectedQuestion=currentExam.questions[qIdx]) {
+  const exam=currentExam;let added=0;
+  for(const source of sources) {
+    if(currentExam!==exam || !exam.questions.includes(expectedQuestion))break;
+    if(await appendImageSourceToQuestion(qIdx,source,expectedQuestion))added++;
+  }
+  if(added && currentExam===exam)renderEditorQuestions();
+  return added;
 }
 async function addImagesFromFiles(qIdx, inputEl) {
   const files = Array.from((inputEl && inputEl.files) || []);
   if (!files.length) return;
-  let added = 0;
-  for (const f of files) {
-    if (await appendImageSourceToQuestion(qIdx, f)) added++;
-  }
   if (inputEl) inputEl.value = "";
-  if (added) renderEditorQuestions();
+  if(!await addQuestionImageSources(qIdx,files))alert("그림을 추가하지 못했습니다. PNG·JPG·WebP 등 브라우저에서 열 수 있는 이미지 파일을 선택해 주세요.");
 }
 async function handleImagePaste(qIdx, event) {
   const dt = event && event.clipboardData;
@@ -3970,29 +4089,26 @@ async function handleImagePaste(qIdx, event) {
   if (!blobs.length) return;
   event.preventDefault();
   event.stopPropagation();
-  let added = 0;
-  for (const b of blobs) {
-    if (await appendImageSourceToQuestion(qIdx, b)) added++;
-  }
-  if (added) renderEditorQuestions();
+  if(!await addQuestionImageSources(qIdx,blobs))alert("복사한 그림을 읽지 못했습니다. 그림을 다시 복사하거나 이미지 파일로 추가해 주세요.");
 }
 async function pasteImageFromClipboard(qIdx) {
+  const exam=currentExam,q=exam.questions[qIdx];
   if (!navigator.clipboard || !navigator.clipboard.read) {
     alert("이 브라우저에서는 버튼 붙여넣기가 제한되어 있습니다. 문항 안의 'Ctrl+V' 입력 칸을 클릭한 뒤 Ctrl+V를 눌러 주세요.");
     return;
   }
   try {
     const items = await navigator.clipboard.read();
-    let added = 0;
+    const blobs=[];
     for (const item of items) {
       const imgType = item.types.find((t) => t.startsWith("image/"));
       if (imgType) {
         const blob = await item.getType(imgType);
-        if (await appendImageSourceToQuestion(qIdx, blob)) added++;
+        blobs.push(blob);
       }
     }
-    if (added) renderEditorQuestions();
-    else alert("클립보드에 복사된 그림이 없습니다.\n화면 캡처(Win+Shift+S) 또는 그림 복사 후 다시 눌러 주세요.");
+    if(currentExam!==exam || !exam.questions.includes(q))return;
+    if(!await addQuestionImageSources(qIdx,blobs,q))alert("클립보드에 읽을 수 있는 그림이 없습니다.\n화면 캡처(Win+Shift+S) 또는 그림 복사 후 다시 눌러 주세요.");
   } catch (err) {
     alert("클립보드 권한이 허용되지 않았습니다. 문항 안의 점선 입력 칸을 클릭하고 Ctrl+V를 눌러 붙여넣어 주세요.");
   }
