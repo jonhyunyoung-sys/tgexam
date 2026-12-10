@@ -660,6 +660,7 @@ function extractInlineChoices(line) {
 }
 
 function optionLabel(q,index) { return q.choice_labels?.[index] || CIRCLED[index] || String(index+1); }
+function matchingOptions(q,item) { return item?.choices?.length ? item : q; }
 function choiceDisplayText(q,index,value) {
   let text=String(value ?? q.choices?.[index] ?? "").trim();
   const label=String(optionLabel(q,index)).normalize("NFKC").toLowerCase();
@@ -871,14 +872,15 @@ function bulkAnswerValue(q, text) {
   if(!isStructuredQuestion(q))return text;
   const values=(Array.isArray(text)?text:String(text).split("/")).map((s)=>String(s).trim());
   if(values.length!==q.response_items.length)throw new Error(`${q.num}번은 답칸 ${q.response_items.length}개의 정답을 /로 구분해 주세요.`);
-  return JSON.stringify(values.map((value)=>{
+  return JSON.stringify(values.map((value,i)=>{
     if(q.type==="ox") {
       const key=judgmentValue(value);
       if(!key)throw new Error(`${q.num}번 OX/T·F 정답을 확인해 주세요.`);
       return q.choices[key==="O"?0:1];
     }
-    if(q.type==="matching")value=sourceChoiceValue(q,value);
-    if(q.type==="matching" && (!/^\d+$/.test(value) || Number(value)<1 || Number(value)>q.choices.length))throw new Error(`${q.num}번 연결 보기 번호를 확인해 주세요.`);
+    const options=matchingOptions(q,q.response_items[i]);
+    if(q.type==="matching")value=sourceChoiceValue(options,value);
+    if(q.type==="matching" && (!/^\d+$/.test(value) || Number(value)<1 || Number(value)>options.choices.length))throw new Error(`${q.num}번 연결 보기 번호를 확인해 주세요.`);
     return value;
   }));
 }
@@ -896,7 +898,7 @@ function answerIsComplete(q) {
       if(q.response_items[i].type==="sentence")return true;
       if(!value.trim())return false;
       if(q.type==="ox" || q.response_items[i].type==="ox")return Boolean(judgmentValue(value));
-      if(q.type==="matching")return /^\d+$/.test(value) && Number(value)>=1 && Number(value)<=q.choices.length;
+      if(q.type==="matching")return /^\d+$/.test(value) && Number(value)>=1 && Number(value)<=matchingOptions(q,q.response_items[i]).choices.length;
       const options=q.response_items[i].choices || [];
       return !options.length || value.split("|").some((v)=>options.some((option)=>option.normalize("NFKC").toLowerCase()===v.normalize("NFKC").trim().toLowerCase()));
     });
@@ -1099,13 +1101,19 @@ function splitBlocksToQuestions(blocks) {
         continue;
       }
 
-      const mQ = qStartRe.exec(line);
+      // A unit title in the metadata table is not an exam question.
+      if(!seenFirst && /^(?:단원명|단원|Lesson|Unit)\s*:?$/i.test(leadingTexts.at(-1) || "")) {leadingTexts.push(line);continue;}
+      // Table worksheets often put only the number in a separate cell.
+      // Accept these only inside an explicit question range, in order.
+      const isolated=/^\d{1,3}$/.test(line) && activeGroup && Number(line)===(current?.num>=activeGroup.start && current.num<activeGroup.end?current.num+1:activeGroup.start);
+      const mQ = isolated ? [line,line,"","",""] : qStartRe.exec(line);
       if (mQ) {
         const qNum = Number(mQ[1] || mQ[2] || mQ[3]);
         const rest = mQ[4].trim();
         const bareNumberLooksLikeQuestion = !mQ[3] || /^0/.test(mQ[3]) ||
           qNum === (current ? current.num + 1 : 1) || /[?？]|세요|고르|쓰시오|구하|무엇|답하/.test(rest);
-        if (qNum >= 1 && qNum <= 999 && bareNumberLooksLikeQuestion && (!current || qNum > current.num)) {
+        const transportNumber=mQ[2] && /^(?:버스|출구|지하철|호선)(?:\s|$)/.test(rest);
+        if (qNum >= 1 && qNum <= 999 && !transportNumber && bareNumberLooksLikeQuestion && (!current || qNum > current.num)) {
           seenFirst = true;
           finalize();
           if (activeGroup && !(qNum >= activeGroup.start && qNum <= activeGroup.end)) {
@@ -1134,6 +1142,10 @@ function splitBlocksToQuestions(blocks) {
         continue;
       }
       if (!current) continue;
+      if(activeGroup && /연결|\bmatch\b/i.test(activeGroup.prompt)) {
+        const symbol=/^[①-⑳ⓐ-ⓩⒶ-Ⓩ]$/.exec(line);
+        if(symbol) {activeGroup.symbols ||= [];if(!activeGroup.symbols.includes(line))activeGroup.symbols.push(line);}
+      }
       const tailMarker=tailQuestionMarker(line,current.num);
       const parentInstruction=[current.prompt,...current.passageLines].join(" ");
       const tailAsks=tailMarker && /[?？]|고르|선택|쓰|구하|답하|설명|이유|무엇|완성|\b(?:choose|write|what|which|where|when|who|why|how|complete|explain)\b/i.test(tailMarker.text);
@@ -1182,6 +1194,12 @@ function splitBlocksToQuestions(blocks) {
     if (!keys.length) return;
     const choices = Array.from({ length: Math.max(...keys) + 1 }, (_, i) => grp.choiceMap[i] || CIRCLED[i]);
     grp.members.forEach((q) => { q.type = "choice"; q.choices = [...choices]; q.images = [...grp.figureUrls];if(Object.keys(grp.choiceLabels).length)q.choice_labels=choices.map((_,i)=>grp.choiceLabels[i] || CIRCLED[i] || String(i+1)); });
+    const letters=(grp.symbols || []).filter((s)=>/^[ⓐ-ⓩⒶ-Ⓩ]$/.test(s));
+    if(letters.length>=2 && (grp.symbols || []).filter((s)=>/^[①-⑳]$/.test(s)).length>=2) {
+      const names=/목적지.*교통수단/.test(grp.prompt)?["목적지","교통수단"]:["1단 연결","2단 연결"];
+      const digits=(grp.symbols || []).filter((s)=>/^[①-⑳]$/.test(s));
+      grp.members.forEach((q)=>{q.type="matching";q.choices=[...digits];q.choice_labels=[...digits];q.response_items=[{label:names[0]},{label:names[1],choices:[...letters],choice_labels:[...letters]}];});
+    }
   });
   questions.forEach((q)=>prepareQuestion(q,true));
 
@@ -1668,6 +1686,8 @@ async function parseSectionWorksheet(pages, pageImages, name, forcePageMode) {
 }
 
 function originalMarker(text,numbers) {
+  const isolated=/^\s*(\d{1,3})\s*$/.exec(text);
+  if(isolated && numbers.includes(Number(isolated[1])))return {kind:"question",number:Number(isolated[1])};
   const group=/^\s*\[\s*(\d{1,3})\s*[~～\-–]\s*(\d{1,3})\s*\]/.exec(text);
   if(group && Number(group[1])<=Number(group[2]) && numbers.some((n)=>n>=Number(group[1]) && n<=Number(group[2])))return {kind:"shared",start:Number(group[1]),end:Number(group[2])};
   const q=/^\s*(?:(?:(?:문(?:제)?|Q(?:uestion)?)\s*)?\[?(\d{1,3})\s*[.)\]:：]|(\d{1,3})\s*번(?=\s|[.)]|$)|(\d{1,3})\s+)(.*)$/i.exec(text);
@@ -1692,7 +1712,7 @@ function originalPanelPlan(panels,numbers) {
       .sort((a,b)=>a.y0-b.y0);
     const first=markers[0];
     const prefix=panel.lines.some((line)=>line.y0>=panel.y0 && line.y0<(first?.y0 ?? panel.y1)-4 && !/초등학교|학년.*이름|^\s*\d+\s*$/.test(line.text));
-    if(prefix)add(owner || first?.marker,panel,panel.y0,first ? Math.max(panel.y0,first.y0-4) : panel.y1);
+    if(prefix && (owner || first?.marker.kind!=="shared"))add(owner || first?.marker,panel,panel.y0,first ? Math.max(panel.y0,first.y0-4) : panel.y1);
     for(let i=0;i<markers.length;i++) {
       const line=markers[i], marker=line.marker;
       if(marker.kind==="question" && seen.has(marker.number))continue;
@@ -1734,6 +1754,11 @@ function completeMatchingSource(plans,questions) {
     if(!ranges.length)continue;
     const regions=ranges.flatMap((range)=>plans.filter((p)=>p.number>=range.start && p.number<=range.end).flatMap((p)=>p.regions));
     plan.regions=[...new Map(regions.map((r)=>[JSON.stringify(r),r])).values()];
+    if(q.response_items?.some((item)=>item.choices?.length)) {
+      const byPage=new Map();
+      for(const region of plan.regions){if(!byPage.has(region.page))byPage.set(region.page,[]);byPage.get(region.page).push(region.rect);}
+      plan.regions=[...byPage].map(([page,rects])=>({page,role:"shared",rect:unionSourceRects(rects,0)}));
+    }
   }
   return plans;
 }
@@ -3060,7 +3085,7 @@ function checkboxAnswerOptions(q,row=null) {
   if(row===null)return (q.choices || []).map((c,i)=>({value:String(i+1),label:`${optionLabel(q,i)}${imageQuestion(q)?"":" "+choiceDisplayText(q,i,c)}`}));
   const item=q.response_items[row];
   if(q.type==="ox" || item.type==="ox")return (q.type==="ox"?q.choices:(item.choices || ["O","X"])).map((c)=>({value:c,label:c==="O"?"○ (O)":c==="X"?"× (X)":c}));
-  if(q.type==="matching")return (q.choices || []).map((c,i)=>({value:String(i+1),label:`${optionLabel(q,i)}${imageQuestion(q)?"":" "+choiceDisplayText(q,i,c)}`}));
+  if(q.type==="matching"){const options=matchingOptions(q,item);return (options.choices || []).map((c,i)=>({value:String(i+1),label:`${optionLabel(options,i)}${imageQuestion(q)?"":" "+choiceDisplayText(options,i,c)}`}));}
   return (item.choices || []).map((c,i)=>({value:String(c),label:`${optionLabel(item,i)}${imageQuestion(q)?"":" "+choiceDisplayText(item,i,c)}`}));
 }
 function answerCheckboxesHtml(q,idx,row=null,scope="compact") {
@@ -3134,6 +3159,20 @@ function questionImagesHtml(q,idx) {
   if(!q.images?.length)return undo;
   return `<div class="answer-question-images ${imageQuestion(q)?"original":""}">${q.images.map((url,i)=>`<div><img src="${escapeHtml(url)}" alt="${q.num}번 문제 이미지 ${i+1}" loading="lazy" /><div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;"><button type="button" class="btn btn-light btn-sm" onclick="openImageCropModal(${idx},${i})">✂️ 이미지 ${i+1} 자르기</button><button type="button" class="btn btn-light btn-sm" onclick="deleteQuestionImage(${idx},${i})">이미지 ${i+1} 삭제</button>${imageCropHistory.get(q)?.has(url)?`<button type="button" class="btn btn-light btn-sm" onclick="undoQuestionImageCrop(${idx},${i})">자르기 되돌리기</button>`:""}</div></div>`).join("")}${undo}</div>`;
 }
+function questionNumberInput(q,idx) {
+  return `<label>문항 번호 <input type="number" min="1" max="999" step="1" aria-label="문항 번호" value="${q.num}" onchange="setQuestionNumber(${idx},this.value)" style="width:76px;" /></label>`;
+}
+function setQuestionNumber(idx,value) {
+  const q=currentExam.questions[idx],num=Number(value);
+  if(!q)return;
+  if(!Number.isInteger(num) || num<1 || num>999 || currentExam.questions.some((other)=>other!==q && Number(other.num)===num)) {
+    editorNotice("문항 번호는 중복되지 않는 1~999의 정수로 입력해 주세요.");renderEditorQuestions();return;
+  }
+  const old=q.num;q.num=num;
+  if(!q.source_label || q.source_label===String(old))q.source_label=String(num);
+  if(focusedQuestionNum===old)focusedQuestionNum=num;
+  renderEditorQuestions();editorNotice(`${old}번을 ${num}번으로 변경했습니다. 원본 이미지에 인쇄된 번호는 그대로입니다.`);
+}
 function renderCompactAnswerTable(list) {
   const all=document.getElementById("showCompletedAnswers").checked;
   const types={choice:"객관식",short:"주관식",sentence:"주관식 · 교사 확인",ox:"OX / T·F",matching:"연결",blanks:"여러 답칸·꼬리문제"};
@@ -3152,7 +3191,7 @@ function renderCompactAnswerTable(list) {
       ${questionImagesHtml(q,idx)}
       ${questionReviewReasons(q).length?`<div style="color:var(--red);font-size:0.85rem;">${questionReviewReasons(q).map(escapeHtml).join(" · ")}</div>`:""}
       <div class="answer-controls"><button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder(${idx})">원본에서 문제 영역 다시 선택</button>${questionRegionHistory.get(q)?.length?`<button type="button" class="btn btn-light btn-sm" onclick="undoSourceQuestionRegions(${idx})">영역 교체 되돌리기</button>`:""}</div>
-      <div class="answer-controls"><strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
+      <div class="answer-controls">${questionNumberInput(q,idx)}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
       <div class="answer-controls" id="answer-inputs-${idx}">${compactAnswerInputs(q,idx)}</div>${gradingSettingsHtml(q,idx)}`;
     list.appendChild(row);
   });
@@ -3177,8 +3216,33 @@ function responseEditorHtml(q, idx) {
   }).join("");
   return `<div style="padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;margin:10px 0;"><strong>답칸과 정답</strong>
     ${q.type === "ox" ? `<select aria-label="판단 기호" onchange="setJudgmentMode(${idx},this.value)" style="margin-left:8px;"><option value="ox" ${q.choices[0]!=="T"?"selected":""}>○ / ×</option><option value="tf" ${q.choices[0]==="T"?"selected":""}>T / F</option></select>` : ""}
+    ${q.type==="matching"?matchingStagesEditorHtml(q,idx):""}
     ${rows}<button type="button" class="btn btn-light btn-sm" onclick="addResponseItem(${idx})">+ 답칸 추가</button> <button type="button" class="btn btn-light btn-sm" onclick="removeResponseItem(${idx})">- 마지막 답칸 삭제</button>
     ${q.response_items.length>1 ? `<label style="display:block;font-size:0.82rem;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (문항 배점을 답칸 수로 나누어 채점)</label>` : ""}</div>`;
+}
+function matchingStagesEditorHtml(q,idx) {
+  const staged=q.response_items.some((item)=>item.choices?.length);
+  return `<label style="display:block;margin:10px 0;"><input type="checkbox" ${staged?"checked":""} onchange="setMatchingStages(${idx},this.checked)" /> 두 단계 잇기 (예: 학생 → 목적지 → 교통수단)</label>${staged?`<p>각 단의 정답을 따로 지정합니다. 학생에게는 단계별 연결판이 표시됩니다.</p>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">${i+1}단 보기 기호 <input aria-label="${i+1}단 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'① | ② | ③':'ⓐ | ⓑ | ⓒ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}`:""}`;
+}
+function setMatchingStages(idx,enabled) {
+  const q=currentExam.questions[idx];if(q?.type!=="matching")return;
+  const values=responseValues(q);
+  if(enabled) {
+    if(q.response_items.length!==1){renderEditorQuestions();return editorNotice("두 단계로 바꾸려면 답칸을 하나로 정리한 뒤 선택하세요. 기존 답칸의 정답을 먼저 확인해 주세요.");}
+    q.response_items=[{...q.response_items[0],label:"목적지"},{label:"교통수단",choices:["ⓐ","ⓑ","ⓒ"],choice_labels:["ⓐ","ⓑ","ⓒ"]}];
+    q.answer=JSON.stringify([values[0] || "",""]);
+  } else {q.response_items=q.response_items.slice(0,1);q.answer=JSON.stringify([values[0] || ""]);}
+  renderEditorQuestions();
+}
+function setMatchingStageOptions(idx,row,text) {
+  const q=currentExam.questions[idx],labels=String(text).split('|').map((s)=>s.trim()).filter(Boolean);
+  if(labels.length<2 || labels.length>30 || new Set(labels).size!==labels.length) {editorNotice("각 단의 보기 기호를 중복 없이 2~30개 입력해 주세요. |로 구분합니다.");renderEditorQuestions();return;}
+  const previous=matchingOptions(q,q.response_items[row]),oldLabels=previous.choices.map((_,i)=>optionLabel(previous,i));
+  const values=responseValues(q),selected=oldLabels[Number(values[row])-1];
+  const options={choices:[...labels],choice_labels:[...labels]};
+  if(row===0 && !q.response_items[row].choices?.length)Object.assign(q,options);else Object.assign(q.response_items[row],options);
+  values[row]=selected && labels.includes(selected)?String(labels.indexOf(selected)+1):"";
+  q.answer=JSON.stringify(values);renderEditorQuestions();
 }
 function setResponseItemType(idx,row,type) {
   if(!["short","sentence","choice","ox"].includes(type))return;
@@ -3381,6 +3445,7 @@ function renderEditorQuestions() {
     card.innerHTML = `
       ${focusedQuestionNum!==null?`<button type="button" class="btn btn-light btn-sm" style="margin-bottom:10px;" onclick="setEditorView('answers')">← 정답표로 돌아가기</button>`:""}
       <strong style="color:var(--navy);font-size:1.15rem;">${q.num}번 문제 수정</strong>
+      <div style="margin:10px 0;">${questionNumberInput(q,idx)}</div>
       <div class="question-edit-layout">
       <section class="question-edit-panel"><h3>1. 문제 내용·이미지</h3>
       <p class="question-edit-help">${q.content_mode==="image"?"학생에게 보이는 원본 문제입니다. 자르기·삭제·영역 다시 선택으로 내용을 바꿀 수 있습니다.":"질문과 지문을 아래에 입력하고 필요한 그림을 추가하세요."}</p>
@@ -3465,7 +3530,7 @@ function removeChoice(idx) {
   if (q.choices.length <= 2) return alert("최소 2개 보기가 필요합니다.");
   q.choices.pop();
   if(q.choice_labels)q.choice_labels.length=q.choices.length;
-  if(q.type==="matching")q.answer=JSON.stringify(responseValues(q).map((v)=>Number(v)>q.choices.length?"":v));
+  if(q.type==="matching")q.answer=JSON.stringify(responseValues(q).map((v,i)=>Number(v)>matchingOptions(q,q.response_items[i]).choices.length?"":v));
   else q.answer=String(q.answer || "").split(",").filter((v)=>Number(v)<=q.choices.length).join(",");
   renderEditorQuestions();
 }
@@ -3842,13 +3907,12 @@ document.getElementById("addSourceRegionBtn").addEventListener("click",stageSour
 function deleteQuestion(idx) {
   if (currentExam.questions.length <= 1) return alert("최소 1문항 이상 있어야 합니다.");
   currentExam.questions.splice(idx, 1);
-  currentExam.questions.forEach((q, i) => { q.num = i + 1; });
   focusedQuestionNum=null;
   renderEditorQuestions();
 }
 
 document.getElementById("addQuestionBtn").addEventListener("click", () => {
-  const n = currentExam.questions.length + 1;
+  const n = Math.max(0,...currentExam.questions.map((q)=>Number(q.num)||0)) + 1;
   currentExam.questions.push({
     num: n, type: "choice", multi: false, prompt: `${n}번 문항`, passage: "",
     choices: ["①", "②", "③", "④", "⑤"], images: [], answer: "", points: 1, explain: ""
@@ -3969,7 +4033,7 @@ document.getElementById("saveAndQrBtn").addEventListener("click", async () => {
   try {
     currentExam.questions.forEach((q)=>prepareQuestion(q,false));
     if(currentExam.questions.some((q)=>isStructuredQuestion(q) || imageQuestion(q) || q.text_grading || q.type==="sentence" || q.choice_labels?.length || q.response_items?.some((item)=>item.type))) {
-      const requiredSchema=currentExam.questions.some((q)=>q.response_items?.some((item)=>item.type))?7:currentExam.questions.some((q)=>q.choice_labels?.length)?6:currentExam.questions.some((q)=>q.type==="sentence")?5:currentExam.questions.some((q)=>q.text_grading)?4:currentExam.questions.some(imageQuestion)?3:2;
+      const requiredSchema=currentExam.questions.some((q)=>q.type==="matching" && q.response_items?.some((item)=>item.choices?.length))?8:currentExam.questions.some((q)=>q.response_items?.some((item)=>item.type))?7:currentExam.questions.some((q)=>q.choice_labels?.length)?6:currentExam.questions.some((q)=>q.type==="sentence")?5:currentExam.questions.some((q)=>q.text_grading)?4:currentExam.questions.some(imageQuestion)?3:2;
       const capabilities=await apiCall({action:"capabilities"});
       if(!capabilities.ok || Number(capabilities.question_schema || 0)<requiredSchema) {
         alert("원본 이미지와 주관식 채점 설정을 저장하려면 수정된 Code.gs를 Apps Script에 붙여넣고 기존 배포를 새 버전으로 업데이트해 주세요.");
@@ -4037,7 +4101,7 @@ async function deleteExam(examId) {
 function showQrForExam(examId, title, entryPin = "") {
   const baseViewer = getViewerUrl();
   const sep = baseViewer.includes("?") ? "&" : "?";
-  const targetUrl = `${baseViewer}${sep}api=${encodeURIComponent(getApiUrl())}&id=${encodeURIComponent(examId)}&v=7`;
+  const targetUrl = `${baseViewer}${sep}api=${encodeURIComponent(getApiUrl())}&id=${encodeURIComponent(examId)}&v=8`;
   document.getElementById("qrExamTitle").textContent = title;
   const pinBanner = document.getElementById("qrPinBanner");
   if (pinBanner) {

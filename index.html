@@ -463,7 +463,7 @@ function questionAnswered(q) {
 }
 function responseOptions(q,item) {
   if(q.type==="ox" || item.type==="ox")return (q.type==="ox"?q.choices:(item.choices || ["O","X"])).map((v)=>({value:v,label:v==="O"?"○ (O)":v==="X"?"× (X)":v}));
-  if(q.type==="matching")return (q.choices || []).map((v,i)=>({value:String(i+1),label:`${optionLabel(q,i)} ${imageQuestion(q)?"":choiceDisplayText(q,i,v)}`}));
+  if(q.type==="matching"){const options=item.choices?.length?item:q;return (options.choices || []).map((v,i)=>({value:String(i+1),label:`${optionLabel(options,i)} ${imageQuestion(q)?"":choiceDisplayText(options,i,v)}`}));}
   if(item.type==="choice")return (item.choices || []).map((v,i)=>({value:v,label:`${optionLabel(item,i)} ${imageQuestion(q)?"":choiceDisplayText(item,i,v)}`}));
   return (item.choices || []).map((v)=>({value:v,label:v}));
 }
@@ -473,6 +473,7 @@ const matchingColors=["#2563eb","#c2410c","#15803d","#9333ea","#be123c","#0e7490
 function matchingQuestionGroup(q) {
   if(q.type!=="matching" || !q.images?.length)return [q];
   const same=(other)=>other?.type==="matching" && questionContent(other)===questionContent(q) &&
+    JSON.stringify(other.response_items || [])===JSON.stringify(q.response_items || []) &&
     other.choices?.length===q.choices.length && other.choices.every((c,i)=>c===q.choices[i] && optionLabel(other,i)===optionLabel(q,i)) &&
     other.images?.length===q.images.length && other.images.every((url,i)=>url===q.images[i]);
   const index=displayQuestions.indexOf(q);if(index<0)return [q];
@@ -488,9 +489,12 @@ function matchingLinesHtml(board) {
     return `<path d="${matchingPath(matchingY(i,board.rows.length,board.height),matchingY(value-1,board.choices.length,board.height))}" fill="none" stroke="${matchingColors[i%matchingColors.length]}" stroke-width="3" vector-effect="non-scaling-stroke" />`;
   }).join("");
 }
-function matchingBoardHtml(questions) {
-  const q=questions[0],id=`match-${Number(q.num)}`,rows=questions.flatMap((item)=>(item.response_items || []).map((part,i)=>({qNum:item.num,part:i,label:`${item.source_label || item.num}번${item.response_items.length>1?` ${part.label || `답 ${i+1}`}`:""}${!imageQuestion(item) && part.text?` · ${contentLineBreaks(part.text)}`:""}`})));
-  const choices=(q.choices || []).map((value,i)=>({value:String(i+1),label:`${optionLabel(q,i)}${imageQuestion(q)?"":" "+choiceDisplayText(q,i,value)}`}));
+function matchingBoardHtml(questions,stage=null) {
+  const q=questions[0];
+  if(stage===null && q.response_items?.some((item)=>item.choices?.length))return q.response_items.map((item,i)=>`<section><h4>${i+1}단 · ${escapeHtml(item.label)}</h4>${matchingBoardHtml(questions,i)}</section>`).join("");
+  const id=`match-${Number(q.num)}${stage===null?"":`-stage-${stage}`}`,rows=questions.flatMap((item)=>(item.response_items || []).flatMap((part,i)=>stage!==null && i!==stage?[]:[{qNum:item.num,part:i,label:`${item.source_label || item.num}번${item.response_items.length>1?` ${part.label || `답 ${i+1}`}`:""}${!imageQuestion(item) && part.text?` · ${contentLineBreaks(part.text)}`:""}`}]));
+  const options=stage!==null && q.response_items[stage].choices?.length?q.response_items[stage]:q;
+  const choices=(options.choices || []).map((value,i)=>({value:String(i+1),label:`${optionLabel(options,i)}${imageQuestion(q)?"":" "+choiceDisplayText(options,i,value)}`}));
   if(!rows.length || !choices.length)return '<p>연결할 항목이 없습니다. 선생님께 문의해 주세요.</p>';
   const height=Math.max(220,Math.max(rows.length,choices.length)*64),board={id,rows,choices,height};matchingBoards.set(id,board);
   return `<p style="font-size:.85rem;color:var(--muted);">원본 그림의 번호를 보고 왼쪽 항목에서 오른쪽 보기까지 끌어 선을 연결하세요. 왼쪽과 오른쪽을 차례로 클릭·터치해도 됩니다.</p>
