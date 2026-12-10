@@ -3153,7 +3153,7 @@ function teacherMatchingLines(data) {
 }
 function teacherMatchingHtml(q,idx,scope) {
   const stages=q.response_items.some(item=>item.choices?.length)?q.response_items.map((_,i)=>i):[0];
-  return `<div class="teacher-matching-editor" data-matching-idx="${idx}" data-matching-scope="${scope}" style="width:100%;min-width:0;">${stages.map(stage=>{
+  return `<div class="teacher-matching-editor" data-matching-idx="${idx}" data-matching-scope="${scope}" style="width:100%;min-width:0;">${matchingStagesEditorHtml(q,idx)}${stages.map(stage=>{
     const d=teacherMatchingData(idx,stage),id=`teacher-match-${scope}-${idx}-${stage}`,mode=teacherMatchingModes.get(`${idx}-${stage}`) || "connect";
     const node=(kind,i,label,p)=>`<button type="button" draggable="false" data-match-kind="${kind}" data-match-index="${i}" aria-label="${escapeHtml(label)}${mode==="layout"?" 위치 이동":" 연결"}" style="position:absolute;left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%);width:24%;min-height:44px;padding:8px 4px;border:2px solid ${kind==="source"?"#2563eb":"#15803d"};border-radius:10px;background:white;overflow-wrap:anywhere;font:inherit;touch-action:none;cursor:${mode==="layout"?"grab":"crosshair"};" onpointerdown="startTeacherMatching(event,${idx},${stage},'${scope}','${kind}',${i})" onclick="clickTeacherMatching(${idx},${stage},'${scope}','${kind}',${i})" onkeydown="keyTeacherMatching(event,${idx},${stage},'${scope}','${kind}',${i})">${escapeHtml(label)} ●</button>`;
     return `<section style="width:100%;"><h4>${escapeHtml(stages.length>1?q.response_items[stage].label:"선 잇기")}</h4><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;" role="group" aria-label="연결판 편집 방식"><button type="button" class="btn btn-sm ${mode==="layout"?"btn-blue":"btn-light"}" aria-pressed="${mode==="layout"}" onclick="setTeacherMatchingMode(${idx},${stage},'layout')">항목 배치</button><button type="button" class="btn btn-sm ${mode==="connect"?"btn-blue":"btn-light"}" aria-pressed="${mode==="connect"}" onclick="setTeacherMatchingMode(${idx},${stage},'connect')">정답 연결</button><button type="button" class="btn btn-light btn-sm" onclick="presetTeacherMatching(${idx},${stage},'horizontal')">가로 배치 ↔</button><button type="button" class="btn btn-light btn-sm" onclick="presetTeacherMatching(${idx},${stage},'vertical')">세로 배치 ↕</button></div><p>${mode==="layout"?"항목을 원하는 위치로 끌어 놓으세요. 키보드 방향키로도 옮길 수 있습니다. 학생에게도 같은 위치로 표시됩니다.":"문항 항목에서 알맞은 보기로 선을 끌어 이으면 정답이 됩니다. 두 항목을 차례로 눌러도 됩니다."}</p><div id="${id}" style="position:relative;width:100%;height:${d.height}px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;" onpointermove="moveTeacherMatching(event)" onpointerup="endTeacherMatching(event)" onpointercancel="cancelTeacherMatching(event)" onlostpointercapture="cancelTeacherMatching(event)"><svg viewBox="0 0 1000 ${d.height}" preserveAspectRatio="none" style="position:absolute;width:100%;height:100%;pointer-events:none;" aria-hidden="true"><g id="${id}-lines">${teacherMatchingLines(d)}</g><path id="${id}-preview" fill="none" stroke="#64748b" stroke-width="3" stroke-dasharray="6 4" /></svg>${d.rows.map((r,i)=>node("source",i,r.label,d.sources[i])).join("")}${d.choices.map((label,i)=>node("target",i,label,d.targets[i])).join("")}</div><div aria-live="polite" style="margin:8px 0;">${d.rows.map((r,i)=>{const v=Number(responseValues(currentExam.questions[r.qi])[r.part]);return `${escapeHtml(r.label)} → ${escapeHtml(d.choices[v-1] || "미연결")} <button type="button" class="btn btn-light btn-sm" aria-label="${escapeHtml(r.label)} 연결 지우기" onclick="clearTeacherMatching(${idx},${stage},${i})">연결 지우기</button>`;}).join(" · ")}</div></section>`;
@@ -3308,7 +3308,7 @@ function showAnswerKeyPreview() {
 }
 
 function responseEditorHtml(q, idx) {
-  if(q.type==="matching")return matchingStagesEditorHtml(q,idx)+teacherMatchingHtml(q,idx,"editor")+`<details><summary>연결 항목 이름·답칸 수 수정</summary>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">항목 이름 <input value="${escapeHtml(item.label)}" onchange="currentExam.questions[${idx}].response_items[${i}].label=this.value;renderEditorQuestions()" /></label>`).join("")}<button type="button" onclick="addResponseItem(${idx})">항목 추가</button> <button type="button" onclick="removeResponseItem(${idx})">마지막 항목 삭제</button></details>${q.response_items.length>1?`<label><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 연결별 부분 점수</label>`:""}`;
+  if(q.type==="matching")return teacherMatchingHtml(q,idx,"editor")+`${q.response_items.length>1?`<label><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 연결별 부분 점수</label>`:""}`;
   const values = responseValues(q);
   const rows = q.response_items.map((item, ri)=>{
     const options = q.type === "ox" || item.type==="ox" ? (q.type==="ox"?q.choices:(item.choices || ["O","X"])).map((c)=>[c,c === "O" ? "○ (O)" : c === "X" ? "× (X)" : c])
@@ -3325,22 +3325,30 @@ function responseEditorHtml(q, idx) {
     ${q.response_items.length>1 ? `<label style="display:block;font-size:0.82rem;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (문항 배점을 답칸 수로 나누어 채점)</label>` : ""}</div>`;
 }
 function matchingStagesEditorHtml(q,idx) {
-  const staged=q.response_items.some((item)=>item.choices?.length);
-  return `<label style="display:block;margin:10px 0;"><input type="checkbox" ${staged?"checked":""} onchange="setMatchingStages(${idx},this.checked)" /> 서로 다른 두 종류의 보기 연결 (예: 목적지와 교통수단)</label>${staged?`<p>연결 대상의 이름을 정하고, 보드에서 배치와 정답을 지정하세요.</p>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">연결 대상 이름 <input value="${escapeHtml(item.label)}" onchange="setMatchingLabel(${idx},${i},this.value)" /> 보기 기호 <input aria-label="${escapeHtml(item.label)} 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'① | ② | ③':'ⓐ | ⓑ | ⓒ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}`:""}`;
+  const count=q.response_items.length;
+  return `<div style="padding:12px;background:#f1f5f9;border-radius:10px;margin:10px 0;"><label>연결 묶음 수 <input type="number" min="1" max="30" step="1" aria-label="연결 묶음 수" value="${count}" onchange="setMatchingStageCount(${idx},this.value)" style="width:70px;" /></label> <button type="button" class="btn btn-light btn-sm" ${count>=30?"disabled":""} onclick="setMatchingStageCount(${idx},${count+1})">+ 묶음 추가</button> <button type="button" class="btn btn-light btn-sm" ${count<=1?"disabled":""} onclick="setMatchingStageCount(${idx},${count-1})">마지막 묶음 삭제</button><p style="font-size:.85rem;">2개·3개 이상으로 설정할 수 있습니다. 예: 목적지 / 교통수단 / 출발 시간. 줄이면 뒤쪽 묶음의 배치와 정답이 삭제됩니다.</p><details><summary>연결 대상 이름·보기 수정</summary>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">연결 대상 이름 <input aria-label="연결 대상 ${i+1} 이름" value="${escapeHtml(item.label)}" onchange="setMatchingLabel(${idx},${i},this.value)" /> 보기 기호 <input aria-label="${escapeHtml(item.label)} 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="① | ② | ③" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}</details></div>`;
 }
 function setMatchingLabel(idx,row,value) {
   const label=String(value).trim();if(!label)return;
-  teacherMatchingGroup(idx).forEach(qi=>{currentExam.questions[qi].response_items[row].label=label;});renderEditorQuestions();
+  teacherMatchingGroup(idx).forEach(qi=>{currentExam.questions[qi].response_items[row].label=label;});renderEditorQuestions();refreshTeacherMatching();
 }
-function setMatchingStages(idx,enabled) {
-  const q=currentExam.questions[idx];if(q?.type!=="matching")return;
-  const values=responseValues(q);
-  if(enabled) {
-    if(q.response_items.length!==1){renderEditorQuestions();return editorNotice("서로 다른 보기를 연결하려면 답칸을 하나로 정리한 뒤 선택하세요. 기존 답칸의 정답을 먼저 확인해 주세요.");}
-    q.response_items=[{...q.response_items[0],label:"목적지"},{label:"교통수단",choices:["ⓐ","ⓑ","ⓒ"],choice_labels:["ⓐ","ⓑ","ⓒ"]}];
-    q.answer=JSON.stringify([values[0] || "",""]);
-  } else {q.response_items=q.response_items.slice(0,1);q.answer=JSON.stringify([values[0] || ""]);}
-  renderEditorQuestions();
+function setMatchingStageCount(idx,value) {
+  const q=currentExam?.questions[idx],count=Number(value);if(q?.type!=="matching")return;
+  if(!Number.isInteger(count) || count<1 || count>30){editorNotice("연결 묶음 수는 1~30 사이의 정수로 입력해 주세요.");return;}
+  const group=teacherMatchingGroup(idx);
+  group.forEach(qi=>{
+    const member=currentExam.questions[qi],values=responseValues(member);
+    const items=Array.from({length:count},(_,i)=>{
+      const item=member.response_items[i];
+      if(item){const options=matchingOptions(member,item);return {...item,choices:[...options.choices],choice_labels:options.choices.map((_,n)=>optionLabel(options,n))};}
+      return {label:`연결 대상 ${i+1}`,choices:["A","B","C"],choice_labels:["A","B","C"]};
+    });
+    if(count===1){member.choices=items[0].choices;member.choice_labels=items[0].choice_labels;delete items[0].choices;delete items[0].choice_labels;}
+    member.response_items=items;member.answer=JSON.stringify(items.map((_,i)=>values[i] || ""));delete member.answer_source;
+    if(member.matching_layout){member.matching_layout.sources=member.matching_layout.sources?.slice(0,count) || [];member.matching_layout.targets=member.matching_layout.targets?.slice(0,count) || [];}
+    for(let stage=count;stage<30;stage++)teacherMatchingModes.delete(`${qi}-${stage}`);
+  });
+  teacherMatchingGesture=null;teacherMatchingSelected=null;renderEditorQuestions();refreshTeacherMatching();updatePreviewAnswerSummary();
 }
 function setMatchingStageOptions(idx,row,text) {
   const q=currentExam.questions[idx],labels=String(text).split('|').map((s)=>s.trim()).filter(Boolean);
@@ -3353,7 +3361,7 @@ function setMatchingStageOptions(idx,row,text) {
     values[row]=selected && labels.includes(selected)?String(labels.indexOf(selected)+1):"";
     if(positions)member.matching_layout.targets[row]=labels.map(label=>positions[oldLabels.indexOf(label)] || null);
     member.answer=JSON.stringify(values);delete member.answer_source;
-  });renderEditorQuestions();
+  });renderEditorQuestions();refreshTeacherMatching();
 }
 function setResponseItemType(idx,row,type) {
   if(!["short","sentence","choice","ox"].includes(type))return;
@@ -3401,12 +3409,14 @@ function setJudgmentMode(idx, mode) {
 }
 function addResponseItem(idx) {
   const q=currentExam.questions[idx];
+  if(q.type==="matching")return setMatchingStageCount(idx,q.response_items.length+1);
   if(q.response_items.length>=30)return alert("답칸은 최대 30개까지 추가할 수 있습니다.");
   q.response_items.push({label:`(${q.response_items.length+1})`});
   prepareQuestion(q,false); renderEditorQuestions();
 }
 function removeResponseItem(idx) {
   const q=currentExam.questions[idx];
+  if(q.type==="matching")return setMatchingStageCount(idx,Math.max(1,q.response_items.length-1));
   if(q.response_items.length<=1)return;
   q.response_items.pop(); prepareQuestion(q,false); renderEditorQuestions();
 }
