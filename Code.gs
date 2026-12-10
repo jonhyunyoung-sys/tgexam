@@ -557,8 +557,8 @@ function normalizePart_(q, raw) {
   var text = String(raw == null ? "" : raw).normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
   if (q.type === "ox") {
     text = text.replace(/\s+/g, "").replace(/표$/, "");
-    if (["o","0","○","◯","〇","⭕","true","t","참","맞음","맞다"].indexOf(text) !== -1) return "O";
-    if (["x","×","☓","✕","✖","❌","false","f","거짓","틀림","틀리다"].indexOf(text) !== -1) return "X";
+    if (["o","0","○","◯","〇","⭕","true","t","yes","\u2713","\u2714","\u221a","\uf0fc","참","맞음","맞다"].indexOf(text) !== -1) return "O";
+    if (["x","×","☓","✕","✖","❌","false","f","no","\u2717","\u2718","\uf0fb","거짓","틀림","틀리다"].indexOf(text) !== -1) return "X";
     return "";
   }
   if (q.type === "matching") {
@@ -579,7 +579,7 @@ function formatParts_(q, parts) {
     var value = parts[i] || "";
     if (value && q.type === "ox") {
       var key = normalizePart_(q, value);
-      value = key ? ((q.choices || [])[0] === "T" ? (key === "O" ? "T" : "F") : (key === "O" ? "○" : "×")) : value;
+      value = key ? ((q.choices || []).filter(function (choice) {return normalizePart_({type:"ox"},choice)===key;})[0] || (key === "O" ? "○" : "×")) : value;
     } else if (value && q.type === "matching") {
       var options = item.choices && item.choices.length ? item : q;
       var n = Number(normalizeResponsePart_(q, item, value));
