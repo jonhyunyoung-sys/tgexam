@@ -227,6 +227,39 @@
     padding: 12px 16px;
   }
   .away-banner.show { display: block; }
+  .draft-banner {
+    display: none;
+    border: 2px solid #0284c7;
+    background: #f0f9ff;
+    color: #0c4a6e;
+    font-size: 0.9rem;
+    padding: 12px 16px;
+  }
+  .draft-banner.show { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .draft-reset-btn {
+    border: 1.5px solid #0284c7;
+    background: #fff;
+    color: #0369a1;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .identity-summary {
+    margin-top: 8px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .submit-status {
+    margin-top: 8px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    min-height: 1.2em;
+  }
+  .submit-status.error { color: var(--red); font-weight: 700; }
   .exam-protected {
     user-select: none;
     -webkit-user-select: none;
@@ -362,6 +395,10 @@ let examSubmitted = false;
 let examStartedAt = 0;
 let timerInterval = null;
 let autoSubmitTriggered = false;
+let pendingSubmissionId = "";
+let pendingSubmissionDigest = "";
+let submittingInFlight = false;
+let draftLeaveListenerAttached = false;
 function studentLayoutViewport() {
   const root=document.documentElement;
   return {width:root?.clientWidth>0?root.clientWidth:window.innerWidth,height:root?.clientHeight>0?root.clientHeight:window.innerHeight};
@@ -792,8 +829,10 @@ function structuredInputsHtml(q) {
   if(q.type==="matching")return matchingBoardHtml([q]);
   const arg=escapeHtml(JSON.stringify(String(q.num)));
   const saved=readResponseParts(answers[String(q.num)]);
+  const blanksCount=(q.response_items || []).length;
+  const blanksHint=q.type==="blanks" && blanksCount>1 ? `<div style="font-size:0.84rem;color:var(--navy);background:#eff6ff;padding:8px 10px;border-radius:8px;margin-bottom:8px;">빈칸이 ${blanksCount}개인 문항입니다. 차례대로 각 빈칸에 알맞은 답을 입력하세요.${q.partial_credit ? " (빈칸별 부분 점수 적용)" : ""}</div>` : "";
   const matchingChoices=q.type==="matching" && !imageQuestion(q) ? `<div style="margin:10px 0;line-height:1.8;">${q.choices.map((c,i)=>`<div><b>${escapeHtml(optionLabel(q,i))}</b> ${escapeHtml(choiceDisplayText(q,i,c))}</div>`).join("")}</div>` : "";
-  return matchingChoices+(q.response_items || []).map((item,ri)=>{
+  return blanksHint+matchingChoices+(q.response_items || []).map((item,ri)=>{
     const options=responseOptions(q,item);
     const label=`<span style="font-weight:700;min-width:60px;">${escapeHtml(item.label || `답 ${ri+1}`)}</span>${item.text && !imageQuestion(q)?`<span style="white-space:pre-wrap;overflow-wrap:anywhere;">${escapeHtml(contentLineBreaks(item.text))}</span>`:""}`;
     let input;
@@ -804,7 +843,8 @@ function structuredInputsHtml(q) {
     } else if(item.type==="sentence") {
       input=`<textarea rows="3" class="short-input" aria-label="${escapeHtml(item.label || `답 ${ri+1}`)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="문장으로 답을 입력하세요" oninput="setResponsePart(${arg},${ri},this.value)">${escapeHtml(saved[ri] || "")}</textarea>`;
     } else {
-      input=`<input type="text" class="short-input" value="${escapeHtml(saved[ri] || "")}" aria-label="${escapeHtml(item.label || `답 ${ri+1}`)}" style="flex:1;min-width:160px;margin:0;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" oninput="setResponsePart(${arg},${ri},this.value)" />`;
+      const placeholder=q.type==="blanks" ? `${item.label || `빈칸 ${ri+1}`} 답 입력` : "답을 입력하세요";
+      input=`<input type="text" class="short-input" value="${escapeHtml(saved[ri] || "")}" aria-label="${escapeHtml(item.label || `답 ${ri+1}`)}" style="flex:1;min-width:160px;margin:0;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${escapeHtml(placeholder)}" oninput="setResponsePart(${arg},${ri},this.value)" />`;
     }
     return `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0;">${label}${input}</div>`;
   }).join("")+ (q.partial_credit && q.response_items.length>1 ? `<div style="font-size:0.8rem;color:var(--muted);">답칸별 부분 점수가 적용됩니다.</div>` : "");
@@ -827,6 +867,7 @@ function setResponsePart(qNum,row,value,toggle=false) {
   });
   updateProgress();
   if(q.type==="matching")for(const board of matchingBoards.values())if(board.rows.some((row)=>String(row.qNum)===String(qNum)))syncMatchingBoard(board);
+  saveExamDraft();
 }
 
 function setClassFlag(el, name, on) {
@@ -927,6 +968,7 @@ function setActiveQuestionCard(index, scrollTop = true) {
   if (!singleQuestionMode) singleQuestionMode = true;
   refreshQuestionPagerUi();
   updateStudentWorkspaceLayout();
+  saveExamDraft();
   if (scrollTop) {
     const anchor = document.getElementById("questionPagerBar");
     anchor?.scrollIntoView?.({ block: "start", behavior: "smooth" });
@@ -968,11 +1010,13 @@ function pickChoice(qNum, val, origVals, isMulti, prefix) {
     if (btn) btn.classList.toggle("selected", activeSet.has(String(ov)));
   }
   updateProgress();
+  saveExamDraft();
 }
 
 function setShort(qNum, val) {
   answers[String(qNum)] = val;
   updateProgress();
+  saveExamDraft();
 }
 
 let examScale=100;
@@ -1204,6 +1248,147 @@ async function fetchJsonWithRetry(url, options = {}, retryConfig = {}) {
   throw lastError || new Error("네트워크 오류가 발생했습니다.");
 }
 
+function currentExamStorageKey() {
+  const id = (EXAM && EXAM.id) || (typeof EXAM_ID !== "undefined" ? EXAM_ID : "");
+  return id ? `qr_exam_draft_v1_${id}` : "";
+}
+function readSessionStorageSafe() {
+  try {
+    return typeof sessionStorage !== "undefined" && sessionStorage ? sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+function hasAnySavedAnswers() {
+  return Object.keys(answers).some((k) => {
+    const raw = answers[k];
+    if (raw == null) return false;
+    const str = String(raw).trim();
+    if (!str) return false;
+    if (str.charAt(0) === "[") {
+      try {
+        const arr = JSON.parse(str);
+        return Array.isArray(arr) && arr.some((item) => String(item || "").trim() !== "");
+      } catch {
+        return true;
+      }
+    }
+    return true;
+  });
+}
+function computeSubmissionDigest(gradeVal, classVal, numVal, isAuto) {
+  const sorted = {};
+  Object.keys(answers).sort().forEach((k) => {
+    sorted[k] = answers[k];
+  });
+  return JSON.stringify({
+    exam_id: (EXAM && EXAM.id) || "",
+    grade: String(gradeVal || ""),
+    class_num: String(classVal || ""),
+    student_num: String(numVal || ""),
+    auto_submit: Boolean(isAuto),
+    answers: sorted
+  });
+}
+function generateSubmissionId() {
+  try {
+    if (typeof crypto !== "undefined" && crypto && typeof crypto.randomUUID === "function") {
+      return `sub-${crypto.randomUUID()}`;
+    }
+  } catch {}
+  return `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+function saveExamDraft() {
+  if (typeof TEACHER_TRIAL !== "undefined" && TEACHER_TRIAL) return;
+  if (examSubmitted || !EXAM) return;
+  const store = readSessionStorageSafe();
+  const key = currentExamStorageKey();
+  if (!store || !key) return;
+  const g = document.getElementById("grade")?.value?.trim() || "";
+  const c = document.getElementById("classNum")?.value?.trim() || "";
+  const n = document.getElementById("studentNum")?.value?.trim() || "";
+  const limitMin = Math.max(0, Number(EXAM.time_limit_min || 0));
+  if (!g && !c && !n && !hasAnySavedAnswers() && !pendingSubmissionId && !limitMin) return;
+  try {
+    store.setItem(key, JSON.stringify({
+      exam_id: EXAM.id,
+      grade: g,
+      class_num: c,
+      student_num: n,
+      answers: { ...answers },
+      active_card_index: activeCardIndex,
+      started_at: examStartedAt || Date.now(),
+      pending_submission_id: pendingSubmissionId || "",
+      pending_submission_digest: pendingSubmissionDigest || "",
+      saved_at: Date.now()
+    }));
+  } catch {}
+}
+function loadExamDraft() {
+  if (typeof TEACHER_TRIAL !== "undefined" && TEACHER_TRIAL) return null;
+  const store = readSessionStorageSafe();
+  const key = currentExamStorageKey();
+  if (!store || !key) return null;
+  try {
+    const raw = store.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (EXAM && parsed.exam_id && String(parsed.exam_id) !== String(EXAM.id)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function clearExamDraft() {
+  const store = readSessionStorageSafe();
+  const key = currentExamStorageKey();
+  if (!store || !key) return;
+  try { store.removeItem(key); } catch {}
+}
+function updateIdentitySummary() {
+  const el = document.getElementById("identitySummary");
+  if (!el) return;
+  const g = document.getElementById("grade")?.value?.trim() || "";
+  const c = document.getElementById("classNum")?.value?.trim() || "";
+  const n = document.getElementById("studentNum")?.value?.trim() || "";
+  if (g === "체험" && c === "체험" && n === "체험") {
+    el.textContent = "선택 정보: 교사 체험 모드";
+    return;
+  }
+  if (g && c && n) {
+    el.textContent = `선택 정보: ${g}학년 ${c}반 ${n}번 (제출 전 본인 정보인지 확인하세요)`;
+    return;
+  }
+  el.textContent = "선택 정보: 학년·반·번호를 모두 선택해 주세요.";
+}
+function setSubmitStatus(msg, isError = false) {
+  const el = document.getElementById("submitStatus");
+  if (!el) return;
+  el.textContent = msg || "";
+  if (el.classList && typeof el.classList.toggle === "function") el.classList.toggle("error", Boolean(isError));
+}
+function resetRestoredDraft() {
+  if (examSubmitted) return;
+  Object.keys(answers).forEach((k) => { delete answers[k]; });
+  pendingSubmissionId = "";
+  pendingSubmissionDigest = "";
+  activeCardIndex = 0;
+  ["grade", "classNum", "studentNum"].forEach((id) => {
+    const sel = document.getElementById(id);
+    if (sel) sel.value = "";
+  });
+  const banner = document.getElementById("draftRestoreBanner");
+  if (banner) banner.classList.remove("show");
+  const limitMin = Math.max(0, Number((EXAM && EXAM.time_limit_min) || 0));
+  clearExamDraft();
+  if (limitMin > 0 && examStartedAt > 0) saveExamDraft();
+  renderQuestions();
+  updateIdentitySummary();
+  updateProgress();
+  setSubmitStatus("");
+}
+
 function startExamSession() {
   const root = document.getElementById("mainRoot");
   if((EXAM.questions || []).some((q)=>isStructuredQuestion(q) && !q.response_items?.length)) {
@@ -1231,12 +1416,17 @@ function startExamSession() {
 
   root.innerHTML = `
     <section class="card away-banner" id="awayBanner"></section>
+    <section class="card draft-banner" id="draftRestoreBanner" role="status">
+      <div><strong>이전에 입력하던 답안을 불러왔습니다.</strong> 내 학년·반·번호가 맞는지 확인한 뒤 이어서 풀어 주세요. (공용 기기에서 다른 학생이 풀던 화면이면 오른쪽 버튼으로 비울 수 있습니다.)</div>
+      <button type="button" class="draft-reset-btn" id="resetDraftBtn">임시 답안 지우고 새로 시작</button>
+    </section>
     <section class="card">
       <div class="info-grid">
         <div class="field"><label for="grade">학년 (필수)</label><select id="grade" aria-label="학년 선택">${buildStudentSelectOptions("학년 선택", 6, "학년", TEACHER_TRIAL)}</select></div>
         <div class="field"><label for="classNum">반 (필수)</label><select id="classNum" aria-label="반 선택">${buildStudentSelectOptions("반 선택", 15, "반", TEACHER_TRIAL)}</select></div>
         <div class="field"><label for="studentNum">번호 (필수)</label><select id="studentNum" aria-label="번호 선택">${buildStudentSelectOptions("번호 선택", 40, "번", TEACHER_TRIAL)}</select></div>
       </div>
+      <div class="identity-summary" id="identitySummary"></div>
       ${ruleLine}
     </section>
     <section class="card result-banner" id="resultBanner"></section>
@@ -1246,23 +1436,70 @@ function startExamSession() {
     <div class="question-pager-row" id="questionPagerBottom" style="margin:12px 0;" hidden></div>
     <div class="submit-bar" id="submitBar">
       <button type="button" class="btn-submit" id="submitBtn">답안 제출하기</button>
+      <div class="submit-status" id="submitStatus" aria-live="polite"></div>
     </div>
   `;
 
   activeCardIndex = 0;
   singleQuestionMode = true;
+  Object.keys(answers).forEach((k) => { delete answers[k]; });
+  pendingSubmissionId = "";
+  pendingSubmissionDigest = "";
+  submittingInFlight = false;
+
+  const restoredDraft = TEACHER_TRIAL ? null : loadExamDraft();
+  if (restoredDraft) {
+    if (restoredDraft.answers && typeof restoredDraft.answers === "object") {
+      Object.entries(restoredDraft.answers).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && String(v) !== "") answers[String(k)] = String(v);
+      });
+    }
+    if (Number.isInteger(restoredDraft.active_card_index) && restoredDraft.active_card_index >= 0) {
+      activeCardIndex = restoredDraft.active_card_index;
+    }
+    if (restoredDraft.grade) document.getElementById("grade").value = String(restoredDraft.grade);
+    if (restoredDraft.class_num) document.getElementById("classNum").value = String(restoredDraft.class_num);
+    if (restoredDraft.student_num) document.getElementById("studentNum").value = String(restoredDraft.student_num);
+    pendingSubmissionId = String(restoredDraft.pending_submission_id || "");
+    pendingSubmissionDigest = String(restoredDraft.pending_submission_digest || "");
+    const hasContent = Boolean(restoredDraft.grade || restoredDraft.class_num || restoredDraft.student_num || hasAnySavedAnswers());
+    if (hasContent) document.getElementById("draftRestoreBanner")?.classList.add("show");
+  }
+
+  document.getElementById("resetDraftBtn")?.addEventListener("click", resetRestoredDraft);
+  ["grade", "classNum", "studentNum"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", () => {
+      updateIdentitySummary();
+      saveExamDraft();
+    });
+  });
+
   baseInnerWidth = studentLayoutViewport().width;
   baseInnerHeight = studentLayoutViewport().height;
   renderQuestions();
   initStudentWorkspace();
   updateStudentWorkspaceLayout();
   attachAntiCopyHandlers();
+  updateIdentitySummary();
   updateProgress();
-  examStartedAt = Date.now();
+  examStartedAt = (restoredDraft && Number(restoredDraft.started_at) > 0) ? Number(restoredDraft.started_at) : Date.now();
+  if (!TEACHER_TRIAL && !restoredDraft && Number(EXAM.time_limit_min || 0) > 0) {
+    saveExamDraft();
+  }
   startExamTimer();
   document.getElementById("submitBtn").addEventListener("click", () => submitExam(false));
+  if (!draftLeaveListenerAttached && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    draftLeaveListenerAttached = true;
+    window.addEventListener("beforeunload", (e) => {
+      if (examSubmitted || TEACHER_TRIAL || !EXAM) return;
+      if (!hasAnySavedAnswers() && !hasStudentIdentity()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+  }
   if(TEACHER_TRIAL){
     ["grade","classNum","studentNum"].forEach((id)=>{document.getElementById(id).value="체험";});
+    updateIdentitySummary();
     showInlineNotice("교사 체험 모드입니다. 정답을 넣지 않아도 풀 수 있으며, 제출 기록은 저장하지 않습니다.");
   }
 }
@@ -1448,11 +1685,13 @@ function renderQuestions() {
         row.style.display="block";
         row.innerHTML=`<strong>${group.map((item)=>escapeHtml(item.num)).join("·")}번 · ${escapeHtml(questionContent(q))}</strong>${q.type==="matching"?matchingBoardHtml(group):structuredInputsHtml(q)}`;
       } else if (["short","sentence"].includes(q.type)) {
-        row.innerHTML = `<strong>${q.num}번 ${q.prompt ? "· " + escapeHtml(q.prompt) : ""}</strong><input type="text" class="short-input" style="max-width:260px;margin:0;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="정답 입력" oninput="setShort('${q.num}', this.value)" />`;
+        const curShort=answers[String(q.num)] || "";
+        row.innerHTML = `<strong>${q.num}번 ${q.prompt ? "· " + escapeHtml(q.prompt) : ""}</strong><input type="text" class="short-input" value="${escapeHtml(curShort)}" style="max-width:260px;margin:0;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="정답 입력" oninput="setShort('${q.num}', this.value)" />`;
       } else {
+        const pickedSet=new Set(String(answers[String(q.num)] || "").split(",").map((s)=>s.trim()).filter(Boolean));
         const pills = q.choices.map((c, ci) => {
           const val = String(ci + 1);
-          return `<button type="button" class="omr-pill" id="omr-${q.num}-${val}" onclick="pickChoice('${q.num}', '${val}', [${q.choices.map((_, k) => `'${k + 1}'`).join(",")}], ${Boolean(q.multi)}, 'omr')">${escapeHtml(optionLabel(q,ci))}</button>`;
+          return `<button type="button" class="omr-pill ${pickedSet.has(val)?"selected":""}" id="omr-${q.num}-${val}" onclick="pickChoice('${q.num}', '${val}', [${q.choices.map((_, k) => `'${k + 1}'`).join(",")}], ${Boolean(q.multi)}, 'omr')">${escapeHtml(optionLabel(q,ci))}</button>`;
         }).join("");
         row.innerHTML = `<strong>${q.num}번 ${q.multi ? "<small style='color:var(--blue);'>(복수)</small>" : ""}</strong><div class="omr-pills">${pills}</div>`;
       }
@@ -1483,17 +1722,19 @@ function renderQuestions() {
     }
     const hasTextInput = group.some((item)=>["short","sentence"].includes(item.type) || (item.type==="blanks" && (item.response_items || []).some((r)=>!r.choices?.length && r.type!=="ox")));
     let answerHtml = "";
+    const curAns = answers[String(q.num)] || "";
     if (isStructuredQuestion(q)) {
       answerHtml += q.type==="matching"?matchingBoardHtml(group):structuredInputsHtml(q);
     } else if (q.type === "sentence") {
-      answerHtml += `<textarea class="short-input" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="문장으로 답을 입력하세요" oninput="setShort('${q.num}', this.value)"></textarea>`;
+      answerHtml += `<textarea class="short-input" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="문장으로 답을 입력하세요" oninput="setShort('${q.num}', this.value)">${escapeHtml(curAns)}</textarea>`;
     } else if (q.type === "short") {
-      answerHtml += `<input type="text" class="short-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" oninput="setShort('${q.num}', this.value)" />`;
+      answerHtml += `<input type="text" class="short-input" value="${escapeHtml(curAns)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" oninput="setShort('${q.num}', this.value)" />`;
     } else {
+      const pickedSet = new Set(String(curAns).split(",").map((s) => s.trim()).filter(Boolean));
       const origValsArg = `[${q._dispChoices.map((c) => `'${c.origVal}'`).join(",")}]`;
       answerHtml += `<div class="choices">` + q._dispChoices.map((cObj, ci) => {
         return `
-          <button type="button" class="choice-btn" id="ch-${q.num}-${cObj.origVal}" onclick="pickChoice('${q.num}', '${cObj.origVal}', ${origValsArg}, ${Boolean(q.multi)}, 'ch')">
+          <button type="button" class="choice-btn ${pickedSet.has(cObj.origVal) ? "selected" : ""}" id="ch-${q.num}-${cObj.origVal}" onclick="pickChoice('${q.num}', '${cObj.origVal}', ${origValsArg}, ${Boolean(q.multi)}, 'ch')">
             <span class="check-box">✓</span>
             <span style="font-weight:700;color:var(--muted);">${escapeHtml(optionLabel(q,ci))}</span>
             <span style="white-space:pre-wrap;overflow-wrap:anywhere;">${escapeHtml(imageQuestion(q)?"":choiceDisplayText(q,ci,cObj.text))}</span>
@@ -1508,6 +1749,7 @@ function renderQuestions() {
 }
 
 async function submitExam(isAuto = false) {
+  if (submittingInFlight || examSubmitted) return;
   endAway();
   const gradeEl = document.getElementById("grade");
   const classEl = document.getElementById("classNum");
@@ -1525,19 +1767,27 @@ async function submitExam(isAuto = false) {
     const unanswered = listForCheck
       .filter((q) => !questionAnswered(q))
       .map((q) => q._dispNum || q.num);
-    if (unanswered.length) {
+    if (!TEACHER_TRIAL || unanswered.length) {
       ignoreBlurUntil = Date.now() + 1000;
-      const ok = confirm(`아직 풀지 않은 문항(${unanswered.join("번, ")}번)이 있습니다.\n그대로 제출할까요?`);
+      const identityText = `${gradeVal}학년 ${classVal}반 ${numVal}번`;
+      const promptMsg = unanswered.length
+        ? (TEACHER_TRIAL
+          ? `아직 풀지 않은 문항(${unanswered.join("번, ")}번)이 있습니다.\n그대로 제출할까요?`
+          : `[${identityText}] 학생으로 제출합니다.\n\n아직 풀지 않은 문항(${unanswered.join("번, ")}번)이 있습니다.\n그대로 제출할까요?`)
+        : `[${identityText}] 학생의 답안을 제출할까요?\n제출 후에는 같은 번호로 다시 제출할 수 없습니다.`;
+      const ok = confirm(promptMsg);
       ignoreBlurUntil = Date.now() + 500;
       if (!ok) return;
     }
   }
 
   const btn = document.getElementById("submitBtn");
+  submittingInFlight = true;
   if (btn) {
     btn.disabled = true;
     btn.textContent = isAuto ? "자동 제출 중..." : "제출 중...";
   }
+  setSubmitStatus(isAuto ? "제한 시간 종료로 답안을 서버에 안전하게 전송하고 있습니다..." : "답안을 서버에 안전하게 전송하고 있습니다... 잠시 기다려 주세요.");
 
   const elapsedSec = examStartedAt > 0 ? Math.max(1, Math.round((Date.now() - examStartedAt) / 1000)) : 0;
 
@@ -1552,16 +1802,26 @@ async function submitExam(isAuto = false) {
       banner.innerHTML=`<div style="padding:12px;"><strong>체험 제출이 완료되었습니다.</strong><p>${count} / ${EXAM.questions.length}문항에 응답했습니다.</p><p>정답 유무와 관계없이 동작을 확인하는 체험입니다. 점수는 계산하지 않으며 학생 제출 기록·교사용 정답을 변경하지 않습니다. 다시 풀려면 위의 ‘처음부터 다시 풀기’를 누르세요.</p></div>`;
       banner.classList.add("show");window.scrollTo({top:0,behavior:"smooth"});return;
     }
+    const submitGrade = gradeVal || (isAuto ? "미입력" : "");
+    const submitClass = classVal || (isAuto ? "미입력" : "");
+    const submitNum = numVal || (isAuto ? "미입력" : "");
+    const currentDigest = computeSubmissionDigest(submitGrade, submitClass, submitNum, isAuto);
+    if (!pendingSubmissionId || pendingSubmissionDigest !== currentDigest) {
+      pendingSubmissionId = generateSubmissionId();
+      pendingSubmissionDigest = currentDigest;
+      saveExamDraft();
+    }
     const data = await fetchJsonWithRetry(API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
         action: "submit",
         exam_id: EXAM.id,
+        submission_id: pendingSubmissionId,
         pin: verifiedPin,
-        grade: gradeVal || (isAuto ? "미입력" : ""),
-        class_num: classVal || (isAuto ? "미입력" : ""),
-        student_num: numVal || (isAuto ? "미입력" : ""),
+        grade: submitGrade,
+        class_num: submitClass,
+        student_num: submitNum,
         away_count: awayCount,
         away_seconds: Math.round(awayTotalMs / 1000),
         elapsed_seconds: elapsedSec,
@@ -1574,12 +1834,20 @@ async function submitExam(isAuto = false) {
       jitterMs: 700,
       onRetry: (attempt, total) => {
         if (btn) btn.textContent = `제출 대기 중... 재시도 (${attempt}/${total})`;
+        setSubmitStatus(`서버 접속이 지연되어 자동으로 다시 전송하고 있습니다... (${attempt}/${total}회 시도)`);
       }
     });
     if (!data || !data.ok) {
       ignoreBlurUntil = Date.now() + 500;
+      if (data && data.submission_conflict) {
+        pendingSubmissionId = "";
+        pendingSubmissionDigest = "";
+        saveExamDraft();
+      }
+      const errMsg = (data && data.error) || "제출에 실패했습니다.";
+      setSubmitStatus(errMsg, true);
       if (isAuto) showInlineNotice((data && data.error) || "⏱ 자동 제출이 지연되었습니다. 아래 ‘답안 제출하기’ 버튼을 눌러 제출해 주세요.");
-      else alert((data && data.error) || "제출에 실패했습니다.");
+      else alert(errMsg);
       if (btn) {
         btn.disabled = false;
         btn.textContent = "답안 제출하기";
@@ -1588,6 +1856,9 @@ async function submitExam(isAuto = false) {
     }
 
     examSubmitted = true;
+    clearExamDraft();
+    const draftBanner = document.getElementById("draftRestoreBanner");
+    if (draftBanner) draftBanner.classList.remove("show");
     closeQuestionNotes();
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     if (singleQuestionMode) { singleQuestionMode = false; refreshQuestionPagerUi(); }
@@ -1664,12 +1935,15 @@ async function submitExam(isAuto = false) {
     banner.classList.add("show");
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
+    setSubmitStatus("제출 중 네트워크 오류가 발생했습니다. 잠시 후 ‘답안 제출하기’를 다시 눌러 주세요. (같은 답안은 중복 저장되지 않습니다.)", true);
     if (isAuto) showInlineNotice("⏱ 자동 제출 중 일시적인 접속 지연이 발생했습니다. 아래 ‘답안 제출하기’ 버튼을 눌러 제출해 주세요.");
     else alert("제출 중 네트워크 오류가 발생했습니다. 다시 시도해 주세요.");
     if (btn) {
       btn.disabled = false;
       btn.textContent = "답안 제출하기";
     }
+  } finally {
+    submittingInFlight = false;
   }
 }
 

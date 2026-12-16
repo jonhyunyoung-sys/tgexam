@@ -357,6 +357,7 @@
           <option value="score_only">점수만 공개</option>
           <option value="none">공개하지 않음</option>
         </select>
+        <div style="font-size:.82rem;color:var(--muted);margin-top:4px;max-width:300px;line-height:1.45;">동시 시험 중 정답 유출을 막으려면 ‘점수만 공개’ 또는 ‘공개하지 않음’으로 운영하고, 모든 학생 제출 후 ‘점수·정답·해설 공개’로 변경하세요.</div>
       </div>
     </div>
 
@@ -381,6 +382,7 @@
           <option value="0">제한 없음 (경고·결과표 기록만)</option>
         </select>
       </div>
+      <div id="edAwayPolicyNote" style="font-size:.82rem;color:var(--muted);align-self:center;max-width:340px;line-height:1.45;"></div>
     </div>
     </details>
 
@@ -467,7 +469,7 @@
 
 <!-- Results Modal -->
 <div class="modal-backdrop" id="resultsModal">
-  <div class="modal" style="max-width:920px;text-align:left;max-height:90vh;display:flex;flex-direction:column;">
+  <div class="modal" style="max-width:960px;text-align:left;max-height:90vh;display:flex;flex-direction:column;">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
       <h2 id="resTitle" style="margin:0;color:var(--navy);font-size:1.15rem;">채점 결과</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -475,6 +477,13 @@
         <button type="button" class="btn btn-green btn-sm" id="resExcelBtn">엑셀(.xlsx) 다운로드</button>
         <button type="button" class="btn btn-light btn-sm" id="closeResBtn">닫기</button>
       </div>
+    </div>
+    <div id="resFilterBar" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;padding:10px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;font-size:.9rem;">
+      <label style="display:flex;align-items:center;gap:4px;">학년 <select id="resFilterGrade" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;"><option value="">전체</option></select></label>
+      <label style="display:flex;align-items:center;gap:4px;">반 <select id="resFilterClass" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;"><option value="">전체</option></select></label>
+      <label style="display:flex;align-items:center;gap:4px;">번호 <input id="resSearchNum" type="text" placeholder="번호 검색 (예: 12)" style="width:130px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;" /></label>
+      <button type="button" class="btn btn-light btn-sm" id="resFilterResetBtn">필터 초기화</button>
+      <span id="resCountSummary" style="margin-left:auto;color:var(--muted);font-weight:600;"></span>
     </div>
     <div id="resBody" style="overflow:auto;flex:1;font-size:.95rem;"></div>
   </div>
@@ -1318,7 +1327,22 @@ function readHwpxXml(text) {
 
 // Walk in document order: an outer paragraph can contain both its own text
 // and paragraphs in tables/text boxes. Skipping it loses the question stem.
-function hwpxSectionBlocks(doc, imgMap, numbering = () => "") {
+function hwpxUnderlinedCharPrs(header) {
+  const underlined = new Set();
+  if (!header) return underlined;
+  xmlElements(header, "charPr").forEach((cp) => {
+    const id = cp.getAttribute("id");
+    if (!id) return;
+    const hasUnderline = xmlElements(cp, "underline").some((u) => {
+      const t = String(u.getAttribute("type") || "").trim().toUpperCase();
+      return t && t !== "NONE";
+    });
+    if (hasUnderline) underlined.add(id);
+  });
+  return underlined;
+}
+
+function hwpxSectionBlocks(doc, imgMap, numbering = () => "", underlinedCharPrs = null) {
   const blocks = [];
   const ignored = new Set(["header", "footer", "footNote", "endNote", "linesegarray"]);
   let text = "";
@@ -1326,6 +1350,22 @@ function hwpxSectionBlocks(doc, imgMap, numbering = () => "") {
     const cleaned = cleanText(text);
     if (cleaned) blocks.push({ type: "text", text: cleaned });
     text = "";
+  }
+  function inlineRunText(runNode) {
+    let buf = "";
+    const collect = (n, inT = false) => {
+      if (n.nodeType === 3 || n.nodeType === 4) {
+        if (inT) buf += n.nodeValue;
+        return;
+      }
+      if (n.nodeType !== 1 && n.nodeType !== 9) return;
+      const t = n.localName;
+      if (ignored.has(t)) return;
+      if (t === "tab" || t === "fwSpace" || t === "nbSpace") { buf += " "; return; }
+      for (const ch of Array.from(n.childNodes || [])) collect(ch, inT || t === "t");
+    };
+    collect(runNode, false);
+    return buf;
   }
   function walk(node, inText = false) {
     if (node.nodeType === 3 || node.nodeType === 4) {
@@ -1336,6 +1376,16 @@ function hwpxSectionBlocks(doc, imgMap, numbering = () => "") {
     const tag = node.localName;
     if (ignored.has(tag)) return;
     if (tag === "p") { flush(); text += numbering(node); }
+    if (tag === "run" && underlinedCharPrs && underlinedCharPrs.has(node.getAttribute("charPrIDRef"))) {
+      const hasNested = Array.from(node.getElementsByTagName("*")).some((el) => ["tbl", "img", "p", "autoNum", "equation"].includes(el.localName));
+      if (!hasNested) {
+        const rawRun = inlineRunText(node);
+        if (/^[\s\u00a0\u3000]{2,}$/.test(rawRun)) {
+          if (!/____\s*$/.test(text)) text += " ____ ";
+          return;
+        }
+      }
+    }
     if (tag === "lineBreak") { text += "\n"; return; }
     if (tag === "tab" || tag === "fwSpace" || tag === "nbSpace") { text += " "; return; }
     if (tag === "autoNum") {
@@ -1501,15 +1551,15 @@ async function parseHwpxStructure(file) {
   const sectionDocs = [];
   if (!sections.length) throw new Error("HWPX 파일에 본문 구역이 없습니다.");
   const headerName = entries.find((n) => /^Contents\/header\.xml$/i.test(n));
-  const numbering = headerName
-    ? hwpxNumbering(readHwpxXml(await zip.files[headerName].async("string")))
-    : () => "";
+  const headerDoc = headerName ? readHwpxXml(await zip.files[headerName].async("string")) : null;
+  const numbering = headerDoc ? hwpxNumbering(headerDoc) : () => "";
+  const underlinedCharPrs = headerDoc ? hwpxUnderlinedCharPrs(headerDoc) : new Set();
 
   for (const sec of sections) {
     const xmlStr = await zip.files[sec].async("string");
     const doc = readHwpxXml(xmlStr);
     sectionDocs.push(doc);
-    blocks.push(...hwpxSectionBlocks(doc, imgMap, numbering));
+    blocks.push(...hwpxSectionBlocks(doc, imgMap, numbering, underlinedCharPrs));
   }
 
   // Unreferenced BinData may be a deleted image; never append it to the last question.
@@ -3288,6 +3338,12 @@ function openEditor(exam, variants = []) {
   document.getElementById("edEntryPin").disabled = !pinVal;
   const maxAwayWrap = document.getElementById("edMaxAwayWrap");
   if (maxAwayWrap) maxAwayWrap.style.display = AWAY_DETECTION_ENABLED ? "" : "none";
+  const awayPolicyEl = document.getElementById("edAwayPolicyNote");
+  if (awayPolicyEl) {
+    awayPolicyEl.textContent = AWAY_DETECTION_ENABLED
+      ? "⚠️ 화면 이탈 감지가 활성화되어 있습니다. (다른 창/앱 전환 시 이탈 횟수 기록)"
+      : "ℹ️ 화면 이탈 감지는 현재 의도적으로 꺼져 있습니다. (아이패드·모바일 가상 키보드/알림 오탐 방지 정책)";
+  }
   const maxAwayVal = AWAY_DETECTION_ENABLED && currentExam.max_away_count !== undefined ? String(currentExam.max_away_count) : "0";
   const maxAwayEl = document.getElementById("edMaxAway");
   maxAwayEl.value = AWAY_DETECTION_ENABLED ? (["0", "3", "5"].includes(maxAwayVal) ? maxAwayVal : "3") : "0";
@@ -3735,7 +3791,7 @@ function renderCompactAnswerTable(list) {
       ${questionImagesHtml(q,idx)}
       ${questionReviewReasons(q).length?`<div style="color:var(--red);font-size:.95rem;">${questionReviewReasons(q).map(escapeHtml).join(" · ")}</div>`:""}
       <div class="answer-controls"><button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder(${idx})">원본에서 문제 영역 다시 선택</button>${questionRegionHistory.get(q)?.length?`<button type="button" class="btn btn-light btn-sm" onclick="undoSourceQuestionRegions(${idx})">영역 교체 되돌리기</button>`:""}</div>
-      <div class="answer-controls">${group.map(qi=>questionNumberInput(currentExam.questions[qi],qi)).join("")}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
+      <div class="answer-controls">${group.map(qi=>questionNumberInput(currentExam.questions[qi],qi)).join("")}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}${q.type==="short"?`<button type="button" class="btn btn-light btn-sm" onclick="convertShortToBlanks(${idx})">빈칸 여러 개로 나누기</button>`:""}</div>
       <div class="answer-controls" id="answer-inputs-${idx}">${compactAnswerInputs(q,idx)}</div>${gradingSettingsHtml(q,idx)}`;
     list.appendChild(row);
   });
@@ -3850,11 +3906,28 @@ function setJudgmentMode(idx, mode) {
   }));
   renderEditorQuestions();
 }
+function convertShortToBlanks(idx) {
+  const q = currentExam?.questions?.[idx];
+  if (!q) return;
+  const labels = subpartLabels(questionContent(q));
+  const prev = q.type === "short" ? String(q.answer || "").trim() : "";
+  q.type = "blanks";
+  q.multi = false;
+  q.response_items = labels.length >= 2
+    ? labels.map((label) => ({ label }))
+    : [{ label: "빈칸 1" }, { label: "빈칸 2" }];
+  const values = q.response_items.map((_, i) => (i === 0 ? prev : ""));
+  q.answer = JSON.stringify(values);
+  prepareQuestion(q, false);
+  renderEditorQuestions();
+  editorNotice(`${q.num}번을 ${q.response_items.length}개 답칸 문항으로 바꾸었습니다. ‘문제 수정’에서 답칸 추가/삭제와 부분 점수 여부를 조정할 수 있습니다.`);
+}
 function addResponseItem(idx) {
   const q=currentExam.questions[idx];
   if(q.type==="matching")return setMatchingStageCount(idx,q.response_items.length+1);
   if(q.response_items.length>=30)return alert("답칸은 최대 30개까지 추가할 수 있습니다.");
-  q.response_items.push({label:`(${q.response_items.length+1})`});
+  const nextLabel = q.type === "blanks" ? `빈칸 ${q.response_items.length+1}` : `(${q.response_items.length+1})`;
+  q.response_items.push({label:nextLabel});
   prepareQuestion(q,false); renderEditorQuestions();
 }
 function removeResponseItem(idx) {
@@ -3961,7 +4034,7 @@ function updatePreviewAnswerSummary() {
   const state=examReadiness(currentExam);el.textContent=`정답 ${state.answered} / ${state.total} 입력 완료`;
 }
 function questionTypeOptionsHtml(q,idx) {
-  return `<div class="question-type-grid" role="group" aria-label="문제 유형">${[["choice","객관식","보기 중 정답 선택"],["short","주관식","단어·수·문장을 직접 입력"],["ox","OX / T·F","참·거짓 판단"],["matching","연결·짝짓기","각 항목에 맞는 보기 선택"],["blanks","여러 답칸·꼬리문제","한 문제에 여러 답을 입력"]].map(([type,label,help])=>`<label class="question-type-option"><input type="radio" name="question-type-${idx}" value="${type}" ${(q.type==="sentence"?"short":q.type)===type?"checked":""} onchange="changeQType(${idx},this.value)" /><span><strong>${label}</strong><small>${help}</small></span></label>`).join("")}</div>`;
+  return `<div class="question-type-grid" role="group" aria-label="문제 유형">${[["choice","객관식","보기 중 정답 선택"],["short","주관식","단어·수·문장을 직접 입력"],["ox","OX / T·F","참·거짓 판단"],["matching","연결·짝짓기","각 항목에 맞는 보기 선택"],["blanks","여러 답칸·꼬리문제","빈칸이 2개 이상인 문항 · 부분 점수 설정 가능"]].map(([type,label,help])=>`<label class="question-type-option"><input type="radio" name="question-type-${idx}" value="${type}" ${(q.type==="sentence"?"short":q.type)===type?"checked":""} onchange="changeQType(${idx},this.value)" /><span><strong>${label}</strong><small>${help}</small></span></label>`).join("")}</div>`;
 }
 function renderEditorQuestions() {
   const list = document.getElementById("questionsEditorList");
@@ -4065,7 +4138,11 @@ function changeQType(idx, newType) {
   q.multi = false;
   if (isStructuredQuestion(q)) {
     const labels=subpartLabels(questionContent(q));
-    q.response_items=(labels.length?labels:["답"]).map((label)=>({label}));
+    if(newType === "blanks" && labels.length < 2) {
+      q.response_items = [{label:"빈칸 1"},{label:"빈칸 2"}];
+    } else {
+      q.response_items=(labels.length?labels:["답"]).map((label)=>({label}));
+    }
     if(newType === "ox")q.choices=["O","X"];
     if(newType === "matching" && q.choices.length<2)q.choices=["보기 1","보기 2","보기 3"];
   } else {
@@ -4779,26 +4856,91 @@ async function openResultsModal(examId, title) {
   currentResExamId = examId;
   currentResTitle = title;
   document.getElementById("resTitle").textContent = `${title} — 채점 결과`;
+  const fg = document.getElementById("resFilterGrade");
+  const fc = document.getElementById("resFilterClass");
+  const sn = document.getElementById("resSearchNum");
+  if (fg) fg.value = "";
+  if (fc) fc.value = "";
+  if (sn) sn.value = "";
   document.getElementById("resultsModal").classList.add("show");
   await refreshResults();
 }
-async function refreshResults() {
+function resultRowMetaAt(data, idx) {
+  if (Array.isArray(data?.row_meta) && data.row_meta[idx]) return data.row_meta[idx];
+  const row = data?.rows?.[idx] || [];
+  const headers = data?.headers || [];
+  const getCol = (name) => {
+    const ci = headers.indexOf(name);
+    return ci >= 0 ? String(row[ci] ?? "").trim() : "";
+  };
+  return {
+    submission_id: "",
+    submitted_at: getCol("제출시각"),
+    grade: getCol("학년"),
+    class_num: getCol("반"),
+    student_num: getCol("번호"),
+    score_text: getCol("득점")
+  };
+}
+function getFilteredResultEntries(data = latestResults) {
+  if (!data || !Array.isArray(data.rows)) return [];
+  const gradeFilter = document.getElementById("resFilterGrade")?.value?.trim() || "";
+  const classFilter = document.getElementById("resFilterClass")?.value?.trim() || "";
+  const numQuery = document.getElementById("resSearchNum")?.value?.trim() || "";
+  return data.rows.map((row, idx) => ({ row, idx, meta: resultRowMetaAt(data, idx) })).filter(({ meta }) => {
+    if (gradeFilter && meta.grade !== gradeFilter) return false;
+    if (classFilter && meta.class_num !== classFilter) return false;
+    if (numQuery && !String(meta.student_num || "").includes(numQuery)) return false;
+    return true;
+  });
+}
+function populateResultFilterOptions(data) {
+  const bar = document.getElementById("resFilterBar");
+  const gradeSel = document.getElementById("resFilterGrade");
+  const classSel = document.getElementById("resFilterClass");
+  if (!bar || !gradeSel || !classSel) return;
+  if (!data || !data.rows || !data.rows.length) {
+    bar.style.display = "none";
+    return;
+  }
+  bar.style.display = "flex";
+  const prevG = gradeSel.value;
+  const prevC = classSel.value;
+  const sortNumAware = (a, b) => {
+    const na = Number(a), nb = Number(b);
+    if (Number.isFinite(na) && Number.isFinite(nb) && a !== "" && b !== "") return na - nb;
+    return a.localeCompare(b, "ko");
+  };
+  const metas = data.rows.map((_, i) => resultRowMetaAt(data, i));
+  const grades = [...new Set(metas.map((m) => m.grade).filter(Boolean))].sort(sortNumAware);
+  const classes = [...new Set(metas.map((m) => m.class_num).filter(Boolean))].sort(sortNumAware);
+  gradeSel.innerHTML = `<option value="">전체</option>` + grades.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+  classSel.innerHTML = `<option value="">전체</option>` + classes.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  gradeSel.value = grades.includes(prevG) ? prevG : "";
+  classSel.value = classes.includes(prevC) ? prevC : "";
+}
+function renderResultsTable() {
   const body = document.getElementById("resBody");
-  body.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);">불러오는 중...</div>`;
-  const data = await apiCall({ action: "get_results", id: currentResExamId });
-  latestResults = data;
+  const data = latestResults;
+  if (!data) return;
   if (!data.ok) {
     body.innerHTML = `<div style="padding:20px;color:var(--red);">${escapeHtml(data.error || "조회 실패")}</div>`;
     return;
   }
   if (!data.rows || !data.rows.length) {
+    const bar = document.getElementById("resFilterBar");
+    if (bar) bar.style.display = "none";
     body.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);">아직 제출한 학생이 없습니다.</div>`;
     return;
   }
+  const entries = getFilteredResultEntries(data);
+  const countEl = document.getElementById("resCountSummary");
+  if (countEl) countEl.textContent = `전체 ${data.rows.length}건 · 표시 ${entries.length}건`;
   const awayIdx = data.headers.indexOf("화면이탈");
   const oxStart = data.headers.indexOf("100점환산") >= 0 ? data.headers.indexOf("100점환산") + 1 : 7;
-  const ths = data.headers.map((h) => `<th style="background:var(--navy);color:#fff;padding:7px 9px;border:1px solid var(--border);white-space:nowrap;">${escapeHtml(h)}</th>`).join("");
-  const trs = data.rows.map((row) => {
+  const ths = data.headers.map((h) => `<th style="background:var(--navy);color:#fff;padding:7px 9px;border:1px solid var(--border);white-space:nowrap;">${escapeHtml(h)}</th>`).join("")
+    + `<th style="background:var(--navy);color:#fff;padding:7px 9px;border:1px solid var(--border);white-space:nowrap;">관리</th>`;
+  const trs = entries.length ? entries.map(({ row, idx }) => {
     const tds = row.map((cell, ci) => {
       const s = String(cell);
       let style = "padding:6px 9px;border:1px solid var(--border);text-align:center;white-space:nowrap;";
@@ -4812,9 +4954,62 @@ async function refreshResults() {
       }
       return `<td style="${style}">${escapeHtml(s)}</td>`;
     }).join("");
-    return `<tr>${tds}</tr>`;
-  }).join("");
-  body.innerHTML = sentenceReviewHtml(data.reviews || [])+`<table style="width:100%;border-collapse:collapse;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    const actionTd = `<td style="padding:6px 9px;border:1px solid var(--border);text-align:center;white-space:nowrap;"><button type="button" class="btn btn-light btn-sm" style="color:var(--red);border-color:#fecaca;" onclick="deleteStudentSubmission(${idx}, this)">삭제·재응시 허용</button></td>`;
+    return `<tr>${tds}${actionTd}</tr>`;
+  }).join("") : `<tr><td colspan="${data.headers.length + 1}" style="padding:20px;text-align:center;color:var(--muted);">선택한 학년·반·번호 조건에 맞는 결과가 없습니다.</td></tr>`;
+  body.innerHTML = sentenceReviewHtml(data.reviews || []) + `<table style="width:100%;border-collapse:collapse;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+}
+async function deleteStudentSubmission(origIdx, button) {
+  const meta = resultRowMetaAt(latestResults, origIdx);
+  if (!meta) return;
+  const studentLabel = `${meta.grade || "?"}학년 ${meta.class_num || "?"}반 ${meta.student_num || "?"}번`;
+  const ok = confirm(
+    `다음 학생의 제출 기록 1건만 삭제하고 다시 응시할 수 있도록 허용할까요?\n\n` +
+    `- 학생: ${studentLabel}\n` +
+    `- 제출 시각: ${meta.submitted_at || "-"}\n` +
+    `- 득점: ${meta.score_text || "-"}\n\n` +
+    `※ 다른 학생의 기록이나 시험지는 삭제되지 않으며, 삭제된 기록은 복구할 수 없습니다.`
+  );
+  if (!ok) return;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "삭제 중...";
+  }
+  try {
+    const res = await apiCall({
+      action: "delete_submission",
+      id: currentResExamId,
+      submission_id: meta.submission_id,
+      submitted_at: meta.submitted_at,
+      grade: meta.grade,
+      class_num: meta.class_num,
+      student_num: meta.student_num
+    });
+    if (!res.ok) {
+      alert(res.error || "제출 기록 삭제에 실패했습니다.");
+      return;
+    }
+    await refreshResults();
+  } catch (err) {
+    alert("제출 기록 삭제 중 오류가 발생했습니다.");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "삭제·재응시 허용";
+    }
+  }
+}
+async function refreshResults() {
+  const body = document.getElementById("resBody");
+  body.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);">불러오는 중...</div>`;
+  const data = await apiCall({ action: "get_results", id: currentResExamId });
+  latestResults = data;
+  if (!data.ok) {
+    body.innerHTML = `<div style="padding:20px;color:var(--red);">${escapeHtml(data.error || "조회 실패")}</div>`;
+    return;
+  }
+  populateResultFilterOptions(data);
+  renderResultsTable();
 }
 
 function sentenceReviewHtml(reviews) {
@@ -4851,10 +5046,21 @@ async function confirmSentenceReview(ri,di,button) {
 }
 
 document.getElementById("resRefreshBtn").addEventListener("click", refreshResults);
+document.getElementById("resFilterGrade").addEventListener("change", renderResultsTable);
+document.getElementById("resFilterClass").addEventListener("change", renderResultsTable);
+document.getElementById("resSearchNum").addEventListener("input", renderResultsTable);
+document.getElementById("resFilterResetBtn").addEventListener("click", () => {
+  document.getElementById("resFilterGrade").value = "";
+  document.getElementById("resFilterClass").value = "";
+  document.getElementById("resSearchNum").value = "";
+  renderResultsTable();
+});
 document.getElementById("closeResBtn").addEventListener("click", () => document.getElementById("resultsModal").classList.remove("show"));
 document.getElementById("resExcelBtn").addEventListener("click", () => {
   if (!latestResults || !latestResults.headers || !latestResults.headers.length) return alert("내보낼 결과가 없습니다.");
-  const aoa = [latestResults.headers, ...latestResults.rows];
+  const filteredRows = getFilteredResultEntries(latestResults).map((entry) => entry.row);
+  if (!filteredRows.length) return alert("내보낼 결과가 없습니다.");
+  const aoa = [latestResults.headers, ...filteredRows];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   XLSX.utils.book_append_sheet(wb, ws, "채점결과");

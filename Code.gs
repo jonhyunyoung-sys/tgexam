@@ -163,38 +163,67 @@ function doPost(e) {
         return jsonOut({ ok: false, error: "학년, 반, 번호를 모두 입력해 주세요." });
       }
 
+      var submissionId = sanitizeSubmissionId_(payload.submission_id);
+      var subDigest = submissionId ? submissionPayloadDigest_(examId, payload) : "";
+      if (submissionId) {
+        var cachedReplay = readSubmissionCache_(examId, submissionId);
+        if (cachedReplay) {
+          if (cachedReplay.digest === subDigest && cachedReplay.resp) {
+            var replayOut = cloneJson_(cachedReplay.resp);
+            replayOut.replayed = true;
+            return jsonOut(replayOut);
+          }
+          return jsonOut({
+            ok: false,
+            submission_conflict: true,
+            error: "같은 제출 ID로 다른 답안 또는 학년·반·번호가 전송되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요."
+          });
+        }
+      }
+
       var gradeRes = gradeSubmission_(examObj, payload.answers || {});
       var submittedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
+      var assignedSubId = submissionId || Utilities.getUuid();
+      var resp = buildSubmitResponse_(examObj, gradeRes, submittedAt, assignedSubId);
 
       lock = acquireScriptLock_(25000);
       if (!lock) {
         return jsonOut({ ok: false, retryable: true, error: "제출 요청이 몰려 잠시 대기 중입니다. 다시 시도해 주세요." });
       }
-      var resSheet = findResultSheetByExamId_(examId);
-      if (!isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력" && sClass !== "미입력" && sNum !== "미입력")) {
-        if (hasDuplicateSubmission_(examId, sGrade, sClass, sNum, resSheet)) {
-          return jsonOut({ ok: false, error: "이미 답안을 제출한 학년·반·번호입니다. (오입력 시 선생님께 삭제를 요청하세요.)" });
-        }
-      }
-      appendResultRow_(examObj, payload, gradeRes, submittedAt, resSheet);
 
-      var scoreMode = examObj.score_mode || (examObj.show_score_to_student === false ? "none" : "full");
-      var resp = {
-        ok: true,
-        submitted_at: submittedAt,
-        show_score: scoreMode !== "none",
-        score_mode: scoreMode
-      };
-      resp.pending_count = gradeRes.pending_count || 0;
-      if (scoreMode !== "none") {
-        resp.total_earned = gradeRes.total_earned;
-        resp.total_possible = gradeRes.total_possible;
-        if (scoreMode === "full") {
-          resp.details = gradeRes.details.map(function (d) {
-            if (!d.pending) return d;
-            return { num: d.num, picked: d.picked, points: d.points, earned: null, is_correct: null, pending: true };
-          });
+      var needDupCheck = !isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력" && sClass !== "미입력" && sNum !== "미입력");
+      var snapshot = readResultSheetSnapshot_(examId);
+      var checkRes = inspectSubmissionSnapshot_(snapshot, sGrade, sClass, sNum, submissionId, subDigest, needDupCheck);
+      if (checkRes.status === "replay") {
+        var rowResp = null;
+        if (checkRes.respJson) {
+          try { rowResp = JSON.parse(checkRes.respJson); } catch (ignore) {}
         }
+        if (!rowResp || !rowResp.ok) {
+          rowResp = buildSubmitResponse_(examObj, gradeRes, checkRes.submittedAt || submittedAt, submissionId);
+        }
+        rowResp.replayed = true;
+        if (submissionId && subDigest) writeSubmissionCache_(examId, submissionId, subDigest, rowResp);
+        return jsonOut(rowResp);
+      }
+      if (checkRes.status === "conflict") {
+        return jsonOut({
+          ok: false,
+          submission_conflict: true,
+          error: "같은 제출 ID로 다른 답안 또는 학년·반·번호가 전송되었습니다. 페이지를 새로고침한 뒤 다시 시도해 주세요."
+        });
+      }
+      if (checkRes.status === "duplicate") {
+        return jsonOut({
+          ok: false,
+          duplicate_submission: true,
+          error: "이미 답안을 제출한 학년·반·번호입니다. (오입력 시 선생님께 삭제를 요청하세요.)"
+        });
+      }
+
+      appendResultRowSnapshot_(examObj, payload, gradeRes, submittedAt, snapshot, assignedSubId, subDigest, resp);
+      if (assignedSubId && subDigest) {
+        writeSubmissionCache_(examId, assignedSubId, subDigest, resp);
       }
       return jsonOut(resp);
     }
@@ -266,9 +295,9 @@ function doPost(e) {
       if (!rExam || rExam.owner_username !== user.username) {
         return jsonOut({ ok: false, error: "권한이 없거나 시험지를 찾을 수 없습니다." });
       }
-      var rSheet = findResultSheetByExamId_(rExam.id);
+      var rSheet = findResultSheetCached_(rExam.id);
       if (!rSheet || rSheet.getLastRow() <= 1) {
-        return jsonOut({ ok: true, headers: [], rows: [], sheet_name: rSheet ? rSheet.getName() : "" });
+        return jsonOut({ ok: true, headers: [], rows: [], row_meta: [], sheet_name: rSheet ? rSheet.getName() : "" });
       }
       var vals = rSheet.getDataRange().getValues();
       var tz = Session.getScriptTimeZone();
@@ -277,10 +306,38 @@ function doPost(e) {
           return (cell instanceof Date) ? Utilities.formatDate(cell, tz, "yyyy-MM-dd HH:mm:ss") : cell;
         });
       });
-      var visibleColumns = vals[0].map(function (h, i) { return String(h).charAt(0) === "_" ? -1 : i; }).filter(function (i) { return i >= 0; });
+      var rawHeaders = vals[0].map(function (h) { return String(h); });
+      var idColIdx = rawHeaders.indexOf("_제출ID");
+      var timeColIdx = rawHeaders.indexOf("제출시각");
+      var gradeColIdx = rawHeaders.indexOf("학년");
+      var classColIdx = rawHeaders.indexOf("반");
+      var numColIdx = rawHeaders.indexOf("번호");
+      var scoreColIdx = rawHeaders.indexOf("득점");
+      var rowMeta = formattedRows.map(function (row) {
+        return {
+          submission_id: idColIdx >= 0 ? String(row[idColIdx] || "") : "",
+          submitted_at: timeColIdx >= 0 ? String(row[timeColIdx] || "") : "",
+          grade: gradeColIdx >= 0 ? String(row[gradeColIdx] || "").trim() : "",
+          class_num: classColIdx >= 0 ? String(row[classColIdx] || "").trim() : "",
+          student_num: numColIdx >= 0 ? String(row[numColIdx] || "").trim() : "",
+          score_text: scoreColIdx >= 0 ? String(row[scoreColIdx] || "") : ""
+        };
+      });
+      var visibleColumns = rawHeaders.map(function (h, i) { return String(h).charAt(0) === "_" ? -1 : i; }).filter(function (i) { return i >= 0; });
       return jsonOut({ ok: true, headers: visibleColumns.map(function (i) { return vals[0][i]; }),
         rows: formattedRows.map(function (row) { return visibleColumns.map(function (i) { return row[i]; }); }),
+        row_meta: rowMeta,
         reviews: sentenceReviews_(vals), sheet_name: rSheet.getName() });
+    }
+
+    if (action === "delete_submission") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
+      var delExam = loadExamById_(String(payload.id || "").trim());
+      if (!delExam || delExam.owner_username !== user.username) {
+        return jsonOut({ ok: false, error: "권한이 없거나 시험지를 찾을 수 없습니다." });
+      }
+      return jsonOut(deleteSubmissionRecord_(delExam, payload));
     }
 
     return jsonOut({ ok: false, error: "지원하지 않는 요청입니다: " + action });
@@ -307,11 +364,77 @@ function getOrCreateSheet_(name) {
 }
 
 function sha256Hex_(text) {
-  var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8);
-  return raw.map(function (b) {
-    var v = (b < 0 ? b + 256 : b).toString(16);
-    return v.length === 1 ? "0" + v : v;
-  }).join("");
+  var str = String(text || "");
+  if (typeof Utilities !== "undefined" && Utilities && typeof Utilities.computeDigest === "function" && Utilities.DigestAlgorithm && Utilities.Charset) {
+    var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, str, Utilities.Charset.UTF_8);
+    return raw.map(function (b) {
+      var v = (b < 0 ? b + 256 : b).toString(16);
+      return v.length === 1 ? "0" + v : v;
+    }).join("");
+  }
+  return fallbackSha256Hex_(str);
+}
+
+function fallbackSha256Hex_(asciiOrUtf8) {
+  var bytes = [];
+  for (var i = 0; i < asciiOrUtf8.length; i++) {
+    var code = asciiOrUtf8.charCodeAt(i);
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < asciiOrUtf8.length) {
+      var low = asciiOrUtf8.charCodeAt(++i);
+      var cp = 0x10000 + (((code - 0xd800) << 10) | (low - 0xdc00));
+      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    } else {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  var K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  var hi = Math.floor(bitLen / 0x100000000), lo = bitLen >>> 0;
+  bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+  bytes.push((lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+  var rotr = function (x, n) { return (x >>> n) | (x << (32 - n)); };
+  var w = new Array(64);
+  for (var off = 0; off < bytes.length; off += 64) {
+    for (var t = 0; t < 16; t++) {
+      var b = off + t * 4;
+      w[t] = ((bytes[b] << 24) | (bytes[b + 1] << 16) | (bytes[b + 2] << 8) | bytes[b + 3]) | 0;
+    }
+    for (var t2 = 16; t2 < 64; t2++) {
+      var s0 = rotr(w[t2 - 15], 7) ^ rotr(w[t2 - 15], 18) ^ (w[t2 - 15] >>> 3);
+      var s1 = rotr(w[t2 - 2], 17) ^ rotr(w[t2 - 2], 19) ^ (w[t2 - 2] >>> 10);
+      w[t2] = (w[t2 - 16] + s0 + w[t2 - 7] + s1) | 0;
+    }
+    var a = H[0], b0 = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (var r = 0; r < 64; r++) {
+      var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      var ch = (e & f) ^ ((~e) & g);
+      var temp1 = (h + S1 + ch + K[r] + w[r]) | 0;
+      var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      var maj = (a & b0) ^ (a & c) ^ (b0 & c);
+      var temp2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + temp1) | 0;
+      d = c; c = b0; b0 = a; a = (temp1 + temp2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b0) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map(function (v) { return ("00000000" + (v >>> 0).toString(16)).slice(-8); }).join("");
 }
 
 function handleRegister_(payload) {
@@ -408,6 +531,121 @@ function deleteSession_(token) {
       return;
     }
   }
+}
+
+function findResultSheetCached_(examId) {
+  if (!examId) return null;
+  var cache = scriptCache_();
+  var cacheKey = "rsheet_v1_" + String(examId);
+  if (cache && typeof SpreadsheetApp !== "undefined" && SpreadsheetApp && typeof SpreadsheetApp.getActiveSpreadsheet === "function") {
+    try {
+      var cachedName = cache.get(cacheKey);
+      if (cachedName && cachedName.indexOf("결과_") === 0) {
+        var direct = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(cachedName);
+        if (direct) return direct;
+      }
+    } catch (ignore) {}
+  }
+  var found = findResultSheetByExamId_(examId);
+  if (found && cache) {
+    try { cache.put(cacheKey, found.getName(), EXAM_CACHE_TTL_SEC); } catch (ignore) {}
+  }
+  return found;
+}
+
+function writeResultSheetNameCache_(examId, sheetName) {
+  var cache = scriptCache_();
+  if (!cache || !examId || !sheetName) return;
+  try { cache.put("rsheet_v1_" + String(examId), String(sheetName), EXAM_CACHE_TTL_SEC); } catch (ignore) {}
+}
+
+function cloneJson_(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function sanitizeSubmissionId_(raw) {
+  var s = String(raw || "").trim().replace(/[^A-Za-z0-9_.:-]/g, "");
+  return s ? s.substring(0, 80) : "";
+}
+
+function canonicalizeJsonValue_(val) {
+  if (val === null || val === undefined) return "";
+  if (typeof val !== "object") return val;
+  if (Array.isArray(val)) return val.map(canonicalizeJsonValue_);
+  var out = {};
+  Object.keys(val).sort().forEach(function (k) {
+    out[k] = canonicalizeJsonValue_(val[k]);
+  });
+  return out;
+}
+
+function submissionPayloadDigest_(examId, payload) {
+  var normalized = {
+    exam_id: String(examId || "").trim(),
+    grade: String(payload.grade || "").trim(),
+    class_num: String(payload.class_num || "").trim(),
+    student_num: String(payload.student_num || "").trim(),
+    auto_submit: Boolean(payload.auto_submit),
+    answers: canonicalizeJsonValue_(payload.answers || {})
+  };
+  return sha256Hex_(JSON.stringify(normalized));
+}
+
+function submissionCacheKey_(examId, submissionId) {
+  return "sub_v1_" + String(examId || "") + "_" + String(submissionId || "");
+}
+
+function readSubmissionCache_(examId, submissionId) {
+  var cache = scriptCache_();
+  if (!cache || !examId || !submissionId) return null;
+  try {
+    var raw = cache.get(submissionCacheKey_(examId, submissionId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (ignore) {
+    return null;
+  }
+}
+
+function writeSubmissionCache_(examId, submissionId, digest, resp) {
+  var cache = scriptCache_();
+  if (!cache || !examId || !submissionId || !digest || !resp) return;
+  try {
+    var raw = JSON.stringify({ digest: String(digest), resp: resp });
+    if (raw.length <= 95000) cache.put(submissionCacheKey_(examId, submissionId), raw, 3600);
+  } catch (ignore) {}
+}
+
+function invalidateSubmissionCache_(examId, submissionId) {
+  var cache = scriptCache_();
+  if (!cache || !examId || !submissionId) return;
+  try {
+    if (typeof cache.remove === "function") cache.remove(submissionCacheKey_(examId, submissionId));
+    else if (typeof cache.removeAll === "function") cache.removeAll([submissionCacheKey_(examId, submissionId)]);
+  } catch (ignore) {}
+}
+
+function buildSubmitResponse_(examObj, gradeRes, submittedAt, submissionId) {
+  var scoreMode = examObj.score_mode || (examObj.show_score_to_student === false ? "none" : "full");
+  var resp = {
+    ok: true,
+    submitted_at: submittedAt,
+    submission_id: submissionId || "",
+    show_score: scoreMode !== "none",
+    score_mode: scoreMode,
+    pending_count: gradeRes.pending_count || 0
+  };
+  if (scoreMode !== "none") {
+    resp.total_earned = gradeRes.total_earned;
+    resp.total_possible = gradeRes.total_possible;
+    if (scoreMode === "full") {
+      resp.details = gradeRes.details.map(function (d) {
+        if (!d.pending) return d;
+        return { num: d.num, picked: d.picked, points: d.points, earned: null, is_correct: null, pending: true };
+      });
+    }
+  }
+  return resp;
 }
 
 function findResultSheetByExamId_(examId) {
@@ -926,32 +1164,70 @@ function proofreadSentence_(raw, reference) {
   return { status: "checked", findings: findings, note: "영어 기본 규칙과 참고 답안 기반 검사입니다. 검출된 항목은 오류 확정이 아니며, 항목이 없어도 문법·의미가 정확하다는 뜻은 아닙니다." };
 }
 
-function hasDuplicateSubmission_(examId, grade, classNum, studentNum, sheetOpt) {
-  if (!grade || !classNum || !studentNum) return false;
-  var sh = sheetOpt || findResultSheetByExamId_(examId);
-  if (!sh) return false;
+function readResultSheetSnapshot_(examId, sheetOpt) {
+  var sh = sheetOpt || findResultSheetCached_(examId);
+  if (!sh) return { sheet: null, headers: [], values: [] };
   var lastRow = sh.getLastRow();
-  if (lastRow <= 1) return false;
+  if (lastRow <= 0) return { sheet: sh, headers: [], values: [] };
   var lastCol = Math.max(1, sh.getLastColumn());
-  var hdr = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-  var gIdx = hdr.indexOf("학년");
-  var cIdx = hdr.indexOf("반");
-  var nIdx = hdr.indexOf("번호");
-  if (gIdx < 0 || cIdx < 0 || nIdx < 0) return false;
-  var minCol = Math.min(gIdx, cIdx, nIdx);
-  var maxCol = Math.max(gIdx, cIdx, nIdx);
-  var rows = sh.getRange(2, minCol + 1, lastRow - 1, maxCol - minCol + 1).getValues();
-  var gOff = gIdx - minCol, cOff = cIdx - minCol, nOff = nIdx - minCol;
-  for (var r = 0; r < rows.length; r++) {
-    if (
-      String(rows[r][gOff]).trim() === grade &&
-      String(rows[r][cOff]).trim() === classNum &&
-      String(rows[r][nOff]).trim() === studentNum
-    ) {
-      return true;
+  var values = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  return {
+    sheet: sh,
+    headers: values[0].map(function (h) { return String(h); }),
+    values: values
+  };
+}
+
+function inspectSubmissionSnapshot_(snapshot, grade, classNum, studentNum, submissionId, subDigest, checkIdentityDuplicate) {
+  var values = (snapshot && snapshot.values) || [];
+  var headers = (snapshot && snapshot.headers) || [];
+  if (values.length <= 1 || !headers.length) return { status: "new" };
+
+  var idIdx = headers.indexOf("_제출ID");
+  var hashIdx = headers.indexOf("_답안해시");
+  var respIdx = headers.indexOf("_응답JSON");
+  var timeIdx = headers.indexOf("제출시각");
+  var gIdx = headers.indexOf("학년");
+  var cIdx = headers.indexOf("반");
+  var nIdx = headers.indexOf("번호");
+
+  if (submissionId && idIdx >= 0) {
+    for (var r = 1; r < values.length; r++) {
+      if (String(values[r][idIdx] || "") === submissionId) {
+        var existingHash = hashIdx >= 0 ? String(values[r][hashIdx] || "") : "";
+        if (existingHash && subDigest && existingHash === subDigest) {
+          var tz = Session.getScriptTimeZone();
+          var rawTime = timeIdx >= 0 ? values[r][timeIdx] : "";
+          var fmtTime = (rawTime instanceof Date) ? Utilities.formatDate(rawTime, tz, "yyyy-MM-dd HH:mm:ss") : String(rawTime || "");
+          return {
+            status: "replay",
+            respJson: respIdx >= 0 ? String(values[r][respIdx] || "") : "",
+            submittedAt: fmtTime
+          };
+        }
+        return { status: "conflict" };
+      }
     }
   }
-  return false;
+
+  if (checkIdentityDuplicate && grade && classNum && studentNum && gIdx >= 0 && cIdx >= 0 && nIdx >= 0) {
+    for (var r2 = 1; r2 < values.length; r2++) {
+      if (
+        String(values[r2][gIdx]).trim() === grade &&
+        String(values[r2][cIdx]).trim() === classNum &&
+        String(values[r2][nIdx]).trim() === studentNum
+      ) {
+        return { status: "duplicate" };
+      }
+    }
+  }
+  return { status: "new" };
+}
+
+function hasDuplicateSubmission_(examId, grade, classNum, studentNum, sheetOpt) {
+  if (!grade || !classNum || !studentNum) return false;
+  var snap = readResultSheetSnapshot_(examId, sheetOpt);
+  return inspectSubmissionSnapshot_(snap, grade, classNum, studentNum, "", "", true).status === "duplicate";
 }
 
 function formatDurationText_(secInput) {
@@ -962,49 +1238,29 @@ function formatDurationText_(secInput) {
   return m > 0 ? (m + "분 " + s + "초") : (s + "초");
 }
 
-function appendResultRow_(exam, payload, gradeRes, submittedAt, sheetOpt) {
-  var existing = sheetOpt || findResultSheetByExamId_(exam.id);
-  var sh;
-  if (existing) {
-    sh = existing;
-  } else {
-    var ownerPart = String(exam.owner_name || exam.owner_username || "")
-      .replace(/[\\/?*\[\]:]/g, "")
-      .trim()
-      .substring(0, 8);
-    var cleanTitle = String(exam.title || "시험")
-      .replace(/[\\/?*\[\]:]/g, " ")
-      .trim()
-      .substring(0, 14);
-    var sheetName = ownerPart
-      ? ("결과_" + ownerPart + "_" + cleanTitle + "_" + exam.id)
-      : ("결과_" + cleanTitle + "_" + exam.id);
-    sh = getOrCreateSheet_(sheetName);
-  }
+function buildResultSheetName_(exam) {
+  var ownerPart = String(exam.owner_name || exam.owner_username || "")
+    .replace(/[\\/?*\[\]:]/g, "")
+    .trim()
+    .substring(0, 8);
+  var cleanTitle = String(exam.title || "시험")
+    .replace(/[\\/?*\[\]:]/g, " ")
+    .trim()
+    .substring(0, 14);
+  return ownerPart
+    ? ("결과_" + ownerPart + "_" + cleanTitle + "_" + exam.id)
+    : ("결과_" + cleanTitle + "_" + exam.id);
+}
 
+function buildResultRowData_(exam, payload, gradeRes, submittedAt, submissionId, subDigest, respObj) {
   var qs = exam.questions || [];
   var awayCount = Math.max(0, Number(payload.away_count || 0));
   var awaySec = Math.max(0, Number(payload.away_seconds || 0));
   var awayText = awayCount > 0 ? (awayCount + "회 (" + awaySec + "초)") : "0회";
   var elapsedText = formatDurationText_(payload.elapsed_seconds);
-
-  var headers;
-  if (sh.getLastRow() === 0) {
-    headers = ["제출시각", "학년", "반", "번호", "풀이시간", "화면이탈", "득점", "만점", "100점환산", "채점상태"];
-    for (var i = 0; i < qs.length; i++) headers.push(qs[i].num + "번");
-    sh.appendRow(headers);
-    sh.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#1E3A5F").setFontColor("#FFFFFF");
-    sh.setFrozenRows(1);
-  } else {
-    var lastCol = Math.max(1, sh.getLastColumn());
-    headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h); });
-    headers = ensureResultColumns_(sh, ["풀이시간", "화면이탈", "채점상태"], headers);
-  }
-
   var pct = gradeRes.total_possible > 0
     ? Math.round((gradeRes.total_earned / gradeRes.total_possible) * 1000) / 10
     : 0;
-
   var cellByName = {
     "제출시각": submittedAt,
     "학년": String(payload.grade || "").trim() || "미입력",
@@ -1017,22 +1273,81 @@ function appendResultRow_(exam, payload, gradeRes, submittedAt, sheetOpt) {
     "100점환산": gradeRes.pending_count ? "" : pct,
     "채점상태": gradeRes.pending_count ? "검토 대기 " + gradeRes.pending_count + "문항" : "채점 완료"
   };
+  var extraCols = [];
+  if (submissionId) {
+    cellByName["_제출ID"] = submissionId;
+    extraCols.push("_제출ID");
+  }
+  if (subDigest) {
+    cellByName["_답안해시"] = subDigest;
+    extraCols.push("_답안해시");
+  }
+  if (respObj) {
+    var respStr = JSON.stringify(respObj);
+    if (respStr.length <= 45000) {
+      cellByName["_응답JSON"] = respStr;
+      extraCols.push("_응답JSON");
+    }
+  }
   if (gradeRes.pending_count) {
-    var record = reviewRecordCells_(gradeRes, Utilities.getUuid());
-    headers = ensureResultColumns_(sh, Object.keys(record), headers);
-    Object.keys(record).forEach(function (key) { cellByName[key] = record[key]; });
+    var record = reviewRecordCells_(gradeRes, submissionId || Utilities.getUuid());
+    Object.keys(record).forEach(function (key) {
+      cellByName[key] = record[key];
+      if (extraCols.indexOf(key) < 0) extraCols.push(key);
+    });
   }
   for (var j = 0; j < gradeRes.details.length; j++) {
     var d = gradeRes.details[j];
     cellByName[d.num + "번"] = resultQuestionCell_(d);
   }
+  return { cellByName: cellByName, extraCols: extraCols, questionCount: qs.length };
+}
 
-  var row = [];
-  for (var hi = 0; hi < headers.length; hi++) {
-    var colName = headers[hi];
-    row.push(cellByName.hasOwnProperty(colName) ? cellByName[colName] : "");
+function appendResultRowSnapshot_(exam, payload, gradeRes, submittedAt, snapshot, submissionId, subDigest, respObj) {
+  var sh = (snapshot && snapshot.sheet) || null;
+  if (!sh) {
+    sh = getOrCreateSheet_(buildResultSheetName_(exam));
+    writeResultSheetNameCache_(exam.id, sh.getName());
   }
-  sh.appendRow(row);
+  var rowData = buildResultRowData_(exam, payload, gradeRes, submittedAt, submissionId, subDigest, respObj);
+  var qs = exam.questions || [];
+  var existingValues = (snapshot && snapshot.sheet === sh && Array.isArray(snapshot.values)) ? snapshot.values : [];
+  var headers;
+  var isNewSheet = existingValues.length === 0 && sh.getLastRow() === 0;
+  if (isNewSheet) {
+    headers = ["제출시각", "학년", "반", "번호", "풀이시간", "화면이탈", "득점", "만점", "100점환산", "채점상태"];
+    for (var i = 0; i < qs.length; i++) headers.push(qs[i].num + "번");
+    ["_제출ID", "_답안해시", "_응답JSON"].concat(rowData.extraCols).forEach(function (col) {
+      if (headers.indexOf(col) < 0) headers.push(col);
+    });
+    if (headers.length > sh.getMaxColumns()) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
+    }
+    var newRow = headers.map(function (colName) {
+      return rowData.cellByName.hasOwnProperty(colName) ? rowData.cellByName[colName] : "";
+    });
+    sh.getRange(1, 1, 2, headers.length).setValues([headers, newRow]);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#1E3A5F").setFontColor("#FFFFFF");
+    sh.setFrozenRows(1);
+    return;
+  }
+
+  headers = (snapshot && snapshot.headers && snapshot.headers.length)
+    ? snapshot.headers.slice()
+    : sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(function (h) { return String(h); });
+  var neededCols = ["풀이시간", "화면이탈", "채점상태"].concat(rowData.extraCols);
+  for (var qi = 0; qi < qs.length; qi++) neededCols.push(qs[qi].num + "번");
+  headers = ensureResultColumns_(sh, neededCols, headers);
+  var nextRowNum = existingValues.length > 0 ? existingValues.length + 1 : sh.getLastRow() + 1;
+  var row = headers.map(function (colName) {
+    return rowData.cellByName.hasOwnProperty(colName) ? rowData.cellByName[colName] : "";
+  });
+  sh.getRange(nextRowNum, 1, 1, headers.length).setValues([row]);
+}
+
+function appendResultRow_(exam, payload, gradeRes, submittedAt, sheetOpt) {
+  var snap = readResultSheetSnapshot_(exam.id, sheetOpt || null);
+  appendResultRowSnapshot_(exam, payload, gradeRes, submittedAt, snap, sanitizeSubmissionId_(payload && payload.submission_id), "", null);
 }
 
 function resultQuestionCell_(d) {
@@ -1043,12 +1358,16 @@ function ensureResultColumns_(sh, names, existingHeaders) {
   var headers = Array.isArray(existingHeaders)
     ? existingHeaders.slice()
     : sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
-  var missing = names.filter(function (name) { return headers.indexOf(name) < 0; });
-  if (!missing.length) return headers;
-  missing.forEach(function (name) {
-    if (headers.length + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length + 1 - sh.getMaxColumns());
-    headers.push(name); sh.getRange(1, headers.length).setValue(name);
+  var missing = [];
+  names.forEach(function (name) {
+    if (headers.indexOf(name) < 0 && missing.indexOf(name) < 0) missing.push(name);
   });
+  if (!missing.length) return headers;
+  var startCol = headers.length + 1;
+  var needMax = headers.length + missing.length;
+  if (needMax > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), needMax - sh.getMaxColumns());
+  headers = headers.concat(missing);
+  sh.getRange(1, startCol, 1, missing.length).setValues([missing]);
   return headers;
 }
 function reviewRecordCells_(grade, id) {
@@ -1064,7 +1383,18 @@ function readReviewRecord_(headers, row) {
 function sentenceReviews_(values) {
   var headers = values[0], idIndex = headers.indexOf("_제출ID");
   if (idIndex < 0) return [];
-  return values.slice(1).filter(function (row) { return row[idIndex]; }).map(function (row) {
+  var jsonCols = [];
+  for (var ci = 0; ci < headers.length; ci++) {
+    if (/^_검토JSON\d+$/.test(String(headers[ci]))) jsonCols.push(ci);
+  }
+  if (!jsonCols.length) return [];
+  return values.slice(1).filter(function (row) {
+    if (!row[idIndex]) return false;
+    for (var k = 0; k < jsonCols.length; k++) {
+      if (String(row[jsonCols[k]] || "").trim()) return true;
+    }
+    return false;
+  }).map(function (row) {
     var student = ["학년", "반", "번호"].map(function (name) { return String(row[headers.indexOf(name)] || ""); }).join(" / ");
     try {
       var grade = readReviewRecord_(headers, row);
@@ -1072,6 +1402,73 @@ function sentenceReviews_(values) {
         details: grade.details.filter(function (d) { return d.review_required; }) };
     } catch (error) { return { submission_id: String(row[idIndex]), student: student, details: [], error: "문장형 검토 기록을 읽지 못했습니다. 시트의 검토 기록을 확인해 주세요." }; }
   });
+}
+
+function deleteSubmissionRecord_(exam, payload) {
+  var sh = findResultSheetCached_(exam.id);
+  if (!sh || sh.getLastRow() <= 1) return { ok: false, error: "삭제할 제출 기록을 찾지 못했습니다." };
+  var tz = Session.getScriptTimeZone();
+  var values = sh.getDataRange().getValues();
+  var headers = values[0].map(function (h) { return String(h); });
+  var idIdx = headers.indexOf("_제출ID");
+  var timeIdx = headers.indexOf("제출시각");
+  var gIdx = headers.indexOf("학년");
+  var cIdx = headers.indexOf("반");
+  var nIdx = headers.indexOf("번호");
+
+  var targetSubId = String(payload.submission_id || "").trim();
+  var targetTime = String(payload.submitted_at || "").trim();
+  var targetGrade = String(payload.grade || "").trim();
+  var targetClass = String(payload.class_num || "").trim();
+  var targetNum = String(payload.student_num || "").trim();
+
+  var fmtTime = function (cell) {
+    return (cell instanceof Date) ? Utilities.formatDate(cell, tz, "yyyy-MM-dd HH:mm:ss") : String(cell || "").trim();
+  };
+
+  var matches = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var rowSubId = idIdx >= 0 ? String(row[idIdx] || "").trim() : "";
+    var rowTime = timeIdx >= 0 ? fmtTime(row[timeIdx]) : "";
+    var rowGrade = gIdx >= 0 ? String(row[gIdx] || "").trim() : "";
+    var rowClass = cIdx >= 0 ? String(row[cIdx] || "").trim() : "";
+    var rowNum = nIdx >= 0 ? String(row[nIdx] || "").trim() : "";
+
+    if (targetSubId && idIdx >= 0) {
+      if (rowSubId === targetSubId) {
+        if (targetGrade && rowGrade !== targetGrade) continue;
+        if (targetClass && rowClass !== targetClass) continue;
+        if (targetNum && rowNum !== targetNum) continue;
+        matches.push({ rowIndex: r, submission_id: rowSubId, submitted_at: rowTime, grade: rowGrade, class_num: rowClass, student_num: rowNum });
+      }
+    } else if (targetTime && targetGrade && targetClass && targetNum) {
+      if (rowTime === targetTime && rowGrade === targetGrade && rowClass === targetClass && rowNum === targetNum) {
+        matches.push({ rowIndex: r, submission_id: rowSubId, submitted_at: rowTime, grade: rowGrade, class_num: rowClass, student_num: rowNum });
+      }
+    }
+  }
+
+  if (!matches.length) {
+    return { ok: false, error: "일치하는 학생 제출 기록을 찾을 수 없습니다. (이미 삭제되었을 수 있습니다.)" };
+  }
+  if (matches.length > 1) {
+    return { ok: false, error: "동일한 제출 기록이 여러 건 확인되어 자동 삭제를 중단했습니다. 스프레드시트에서 직접 확인해 주세요." };
+  }
+
+  var target = matches[0];
+  sh.deleteRow(target.rowIndex + 1);
+  if (target.submission_id) invalidateSubmissionCache_(exam.id, target.submission_id);
+  return {
+    ok: true,
+    deleted_student: {
+      submission_id: target.submission_id,
+      submitted_at: target.submitted_at,
+      grade: target.grade,
+      class_num: target.class_num,
+      student_num: target.student_num
+    }
+  };
 }
 function applySentenceScore_(grade, payload) {
   if (Number(payload.revision) !== (grade.revision || 0)) throw new Error("다른 창에서 검토 결과가 변경되었습니다. 결과를 새로고침해 주세요.");
