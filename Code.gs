@@ -148,7 +148,7 @@ function doPost(e) {
       if (!isAutoSub && (!sGrade || !sClass || !sNum)) {
         return jsonOut({ ok: false, error: "학년, 반, 번호를 모두 입력해 주세요." });
       }
-      if (!isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력")) {
+      if (!isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력" && sClass !== "미입력" && sNum !== "미입력")) {
         if (hasDuplicateSubmission_(examId, sGrade, sClass, sNum)) {
           return jsonOut({ ok: false, error: "이미 답안을 제출한 학년·반·번호입니다. (오입력 시 선생님께 삭제를 요청하세요.)" });
         }

@@ -69,7 +69,7 @@
   .info-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
+    gap: 8px;
   }
   .field label {
     display: block;
@@ -78,14 +78,17 @@
     color: var(--muted);
     margin-bottom: 4px;
   }
-  .field input {
+  .field input,
+  .field select {
     width: 100%;
+    min-height: 44px;
     padding: 9px 10px;
     border: 1px solid var(--border);
     border-radius: 8px;
-    font-size: 0.95rem;
+    font-size: 16px;
     font-family: inherit;
     background: #f8fafc;
+    color: var(--slate);
   }
   .passage {
     background: #f8fafc;
@@ -158,13 +161,15 @@
   }
   .short-input {
     width: 100%;
+    min-height: 44px;
     padding: 10px 12px;
     border: 1.5px solid var(--border);
     border-radius: 10px;
-    font-size: 1rem;
+    font-size: 16px;
     font-family: inherit;
     margin-top: 8px;
   }
+  #examBody input, #examBody textarea, #examBody select { font-size: 16px; }
   .omr-pages-wrap img {
     width: 100%;
     border: 1px solid var(--border);
@@ -274,6 +279,34 @@
   .note-actions button[aria-pressed=true] { color:white;background:var(--blue);border-color:var(--blue); }
   .note-paper-scroll { overflow:auto;padding:10px;flex:1;min-height:0;overscroll-behavior:contain; }
   #questionNoteCanvas { display:block;width:100%;height:auto;background:repeating-linear-gradient(white 0px,white 27px,#e2e8f0 28px);border:1px solid var(--border);border-radius:6px;touch-action:pinch-zoom;user-select:none;-webkit-user-select:none; }
+  .question-pager { display:flex;flex-direction:column;gap:8px;padding:12px 14px; }
+  .question-pager[hidden], .question-pager-row[hidden] { display:none; }
+  .question-pager-row { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+  .question-pager-nav { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+  .question-pager-btn { font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border:1.5px solid var(--border);border-radius:10px;background:#fff;color:var(--navy);cursor:pointer; }
+  .question-pager-btn:disabled { opacity:.45;cursor:not-allowed; }
+  .question-pager-dots { display:flex;gap:6px;flex-wrap:wrap; }
+  .question-pager-dot { min-width:36px;min-height:36px;padding:4px 8px;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:var(--slate);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer; }
+  .question-pager-dot.active { border-color:var(--blue);background:var(--blue);color:#fff; }
+  .question-pager-dot.answered { border-color:var(--green);background:var(--green-soft);color:var(--green); }
+  .question-pager-dot.active.answered { border-color:var(--blue);background:var(--blue);color:#fff; }
+  .question-card.q-card-hidden { display:none; }
+  .single-question-mode .question-card { min-height:var(--question-card-min-h, 0px); }
+  .single-question-mode .question-card.q-card-hidden { display:none; }
+  .single-question-mode .question-card .q-imgs.original-question { max-width:100%;text-align:center;background:#fff; }
+  .single-question-mode .question-card .q-imgs img { max-height:var(--question-img-max-h, 52vh);width:auto;max-width:100%;object-fit:contain;margin:0 auto; }
+  .zoomed-exam .question-card .q-imgs img { max-height:none;width:100%; }
+  body.keyboard-open .topbar, body.keyboard-open .workspace-tools { position:static; }
+  body.keyboard-open .question-card { min-height:0; }
+  body.keyboard-open .question-card-inner { display:flex;flex-direction:column;gap:10px; }
+  body.keyboard-open .question-stem-pane { max-height:calc(var(--vv-height, 440px) * 0.48);overflow-y:auto;-webkit-overflow-scrolling:touch; }
+  body.keyboard-open .question-stem-pane .q-imgs img { max-height:calc(var(--vv-height, 440px) * 0.44);width:auto;max-width:100%;object-fit:contain;margin:0 auto; }
+  @media(min-width:720px) {
+    body.keyboard-open .question-card-inner.has-text-input { display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,1fr);gap:14px;align-items:start; }
+    body.keyboard-open .question-card-inner.has-text-input .question-stem-pane { max-height:calc(var(--vv-height, 400px) - 36px); }
+    body.keyboard-open .question-card-inner.has-text-input .question-stem-pane .q-imgs img { max-height:calc(var(--vv-height, 400px) - 56px); }
+    body.keyboard-open .question-card-inner.has-text-input .question-answer-pane { max-height:calc(var(--vv-height, 400px) - 36px);overflow-y:auto; }
+  }
   @media(min-width:1000px) { .container.notes-open { width:calc(100% - 474px);max-width:1050px;margin-left:max(14px,calc((100vw - 1520px)/2));margin-right:450px; } }
   @media(max-width:640px) { .notes-panel { top:90px;right:6px;bottom:6px;max-width:calc(100vw - 12px); } .topbar-inner { flex-wrap:wrap; } }
   @media (max-width: 640px) {
@@ -320,6 +353,11 @@ let awayTotalMs = 0;
 let awaySince = 0;
 let blurTimer = null;
 let ignoreBlurUntil = 0;
+// 화면 이탈 감지를 다시 활성화하려면 true로 바꾸세요 (teacher.html의 AWAY_DETECTION_ENABLED도 함께 변경).
+const AWAY_DETECTION_ENABLED = false;
+let awayDetectionEnabled = AWAY_DETECTION_ENABLED;
+const AWAY_COOLDOWN_MS = 3000;
+let lastAwayEndedAt = 0;
 let examSubmitted = false;
 let examStartedAt = 0;
 let timerInterval = null;
@@ -330,6 +368,24 @@ function studentLayoutViewport() {
 }
 let baseInnerWidth = studentLayoutViewport().width;
 let baseInnerHeight = studentLayoutViewport().height;
+
+function isEditableElementFocused() {
+  const tag = String(document.activeElement?.tagName || "").toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+function hasStudentIdentity() {
+  const g = document.getElementById("grade")?.value?.trim() || "";
+  const c = document.getElementById("classNum")?.value?.trim() || "";
+  const s = document.getElementById("studentNum")?.value?.trim() || "";
+  return Boolean(g && c && s);
+}
+function isVirtualKeyboardVisible() {
+  if (keyboardOpen) return true;
+  const vv = window?.visualViewport;
+  if (!vv) return false;
+  const layoutH = studentLayoutViewport().height;
+  return (vv.scale || 1) <= 1.05 && layoutH - vv.height > 120;
+}
 
 function shuffleArray(arr) {
   const copy = [...arr];
@@ -358,12 +414,13 @@ function updateAwayBanner() {
 }
 
 function startAway() {
-  if (examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt || awaySince > 0) return;
+  if (!awayDetectionEnabled || examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt || awaySince > 0) return;
+  if (lastAwayEndedAt && Date.now() - lastAwayEndedAt < AWAY_COOLDOWN_MS) return;
   awaySince = Date.now();
   awayCount += 1;
   updateAwayBanner();
   const maxAway = Math.max(0, Number(EXAM.max_away_count || 0));
-  if (maxAway > 0 && awayCount >= maxAway && !autoSubmitTriggered) {
+  if (maxAway > 0 && awayCount >= maxAway && !autoSubmitTriggered && hasStudentIdentity()) {
     autoSubmitTriggered = true;
     showInlineNotice(`🚨 화면 이탈 ${awayCount}회로 제한 횟수(${maxAway}회)에 도달해 답안을 자동 제출합니다.`);
     setTimeout(() => {
@@ -377,16 +434,18 @@ function endAway() {
   if (awaySince > 0) {
     awayTotalMs += Math.max(0, Date.now() - awaySince);
     awaySince = 0;
+    lastAwayEndedAt = Date.now();
     updateAwayBanner();
   }
   const maxAway = Math.max(0, Number((EXAM && EXAM.max_away_count) || 0));
-  if (maxAway > 0 && awayCount >= maxAway && !examSubmitted && !autoSubmitTriggered) {
+  if (awayDetectionEnabled && maxAway > 0 && awayCount >= maxAway && !examSubmitted && !autoSubmitTriggered && hasStudentIdentity()) {
     autoSubmitTriggered = true;
     submitExam(true);
   }
 }
 
 document.addEventListener("visibilitychange", () => {
+  if (!awayDetectionEnabled) return;
   if (document.hidden) {
     if (blurTimer) { clearTimeout(blurTimer); blurTimer = null; }
     startAway();
@@ -396,27 +455,30 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("blur", () => {
-  if (examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt || Date.now() < ignoreBlurUntil) return;
+  if (!awayDetectionEnabled || examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt || Date.now() < ignoreBlurUntil || isEditableElementFocused()) return;
   if (blurTimer) clearTimeout(blurTimer);
   blurTimer = setTimeout(() => {
     blurTimer = null;
-    if (!document.hasFocus() && !examSubmitted && Date.now() >= ignoreBlurUntil) {
+    if (awayDetectionEnabled && !document.hasFocus() && !examSubmitted && Date.now() >= ignoreBlurUntil && !isEditableElementFocused()) {
       startAway();
     }
   }, 700);
 });
 
 window.addEventListener("focus", () => {
+  if (!awayDetectionEnabled) return;
   endAway();
 });
 
 window.addEventListener("resize", () => {
   updateStudentWorkspaceLayout();
-  if (examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt) return;
+  if (typeof updateKeyboardViewport === "function") updateKeyboardViewport();
+  if (!awayDetectionEnabled || examSubmitted || !EXAM || EXAM.is_open === false || !examStartedAt) return;
+  if (isVirtualKeyboardVisible()) return;
   // Browser pinch changes the visual viewport; only layout width indicates a split screen.
   const {width:w,height:h} = studentLayoutViewport();
   // Detect orientation rotation (width/height swapped) vs actual split-screen width shrink
-  if (Math.abs(w - baseInnerHeight) <= 60 && Math.abs(h - baseInnerWidth) <= 120) {
+  if (Math.abs(w - baseInnerHeight) <= 80 && Math.abs(h - baseInnerWidth) <= 160) {
     baseInnerWidth = w;
     baseInnerHeight = h;
     return;
@@ -767,10 +829,126 @@ function setResponsePart(qNum,row,value,toggle=false) {
   if(q.type==="matching")for(const board of matchingBoards.values())if(board.rows.some((row)=>String(row.qNum)===String(qNum)))syncMatchingBoard(board);
 }
 
+function setClassFlag(el, name, on) {
+  if (!el?.classList) return;
+  if (typeof el.classList.add === "function" && typeof el.classList.remove === "function") {
+    if (on) el.classList.add(name);
+    else el.classList.remove(name);
+  } else if (typeof el.classList.toggle === "function") {
+    el.classList.toggle(name, Boolean(on));
+  }
+}
+let singleQuestionMode = true;
+let activeCardIndex = 0;
+let renderedCardGroups = [];
+let keyboardOpen = false;
+function currentViewportSize() {
+  if (typeof studentLayoutViewport === "function") return studentLayoutViewport();
+  const root = document.documentElement;
+  return {
+    width: root?.clientWidth > 0 ? root.clientWidth : (typeof window !== "undefined" ? window.innerWidth || 0 : 0),
+    height: root?.clientHeight > 0 ? root.clientHeight : (typeof window !== "undefined" ? window.innerHeight || 0 : 800)
+  };
+}
+function isAnswerTextFocused() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = String(el.tagName || "").toUpperCase();
+  return (tag === "INPUT" || tag === "TEXTAREA") && !["grade", "classNum", "studentNum", "pinInput", "examZoomRange"].includes(el.id);
+}
+function updateKeyboardViewport() {
+  const layout = currentViewportSize();
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  const isPinch = Boolean(vv && (vv.scale || 1) > 1.05);
+  const heightDrop = vv ? layout.height - vv.height : 0;
+  const kbNow = Boolean(vv && !isPinch && (heightDrop > 120 || (isAnswerTextFocused() && heightDrop > 60)));
+  keyboardOpen = kbNow;
+  setClassFlag(document.body, "keyboard-open", kbNow);
+  const visibleHeight = vv && !isPinch ? vv.height : layout.height;
+  document.documentElement?.style?.setProperty?.("--vv-height", `${Math.max(240, Math.round(visibleHeight))}px`);
+}
+function refreshQuestionPagerUi() {
+  const bar = document.getElementById("questionPagerBar");
+  const bottom = document.getElementById("questionPagerBottom");
+  const viewport = document.getElementById("examViewport");
+  const body = document.getElementById("examBody");
+  const total = renderedCardGroups.length;
+  const isCards = !EXAM || EXAM.mode !== "omr_pages";
+  if (!isCards || !total) {
+    if (bar) bar.hidden = true;
+    if (bottom) bottom.hidden = true;
+    setClassFlag(viewport, "single-question-mode", false);
+    setClassFlag(body, "single-question-mode", false);
+    return;
+  }
+  activeCardIndex = Math.max(0, Math.min(total - 1, activeCardIndex));
+  const pagingActive = singleQuestionMode && total > 1;
+  setClassFlag(viewport, "single-question-mode", singleQuestionMode);
+  setClassFlag(body, "single-question-mode", singleQuestionMode);
+  Array.from(body?.children || []).forEach((card, i) => {
+    setClassFlag(card, "q-card-hidden", pagingActive && i !== activeCardIndex);
+  });
+  if (total <= 1) {
+    if (bar) bar.hidden = true;
+    if (bottom) bottom.hidden = true;
+    return;
+  }
+  const dotsHtml = renderedCardGroups.map((group, i) => {
+    const label = group.map((item) => item.source_label || item._dispNum || item.num).join("·");
+    const done = group.every(questionAnswered);
+    const cls = `question-pager-dot${i === activeCardIndex ? " active" : ""}${done ? " answered" : ""}`;
+    return `<button type="button" class="${cls}" onclick="setActiveQuestionCard(${i})" aria-label="${escapeHtml(label)}번 문항으로 이동">${escapeHtml(label)}</button>`;
+  }).join("");
+  const currentLabel = renderedCardGroups[activeCardIndex].map((item) => item.source_label || item._dispNum || item.num).join("·");
+  const navHtml = `<div class="question-pager-row">
+    <div class="question-pager-nav">
+      <button type="button" class="question-pager-btn" onclick="setActiveQuestionCard(${activeCardIndex - 1})" ${activeCardIndex <= 0 ? "disabled" : ""}>◀ 이전 문제</button>
+      <strong style="color:var(--navy);">${activeCardIndex + 1} / ${total} (${escapeHtml(currentLabel)}번)</strong>
+      <button type="button" class="question-pager-btn" onclick="setActiveQuestionCard(${activeCardIndex + 1})" ${activeCardIndex >= total - 1 ? "disabled" : ""}>다음 문제 ▶</button>
+    </div>
+    <button type="button" class="question-pager-btn" onclick="toggleSingleQuestionMode()">${singleQuestionMode ? "전체 문제 보기" : "한 문제씩 보기"}</button>
+  </div>`;
+  if (bar) {
+    bar.hidden = false;
+    bar.innerHTML = `${navHtml}<div class="question-pager-dots">${dotsHtml}</div>`;
+  }
+  if (bottom) {
+    bottom.hidden = false;
+    bottom.innerHTML = `<div class="question-pager-nav" style="width:100%;justify-content:space-between;">
+      <button type="button" class="question-pager-btn" onclick="setActiveQuestionCard(${activeCardIndex - 1})" ${activeCardIndex <= 0 ? "disabled" : ""}>◀ 이전 문제</button>
+      <strong style="color:var(--navy);">${activeCardIndex + 1} / ${total}</strong>
+      <button type="button" class="question-pager-btn" onclick="setActiveQuestionCard(${activeCardIndex + 1})" ${activeCardIndex >= total - 1 ? "disabled" : ""}>다음 문제 ▶</button>
+    </div>`;
+  }
+}
+function setActiveQuestionCard(index, scrollTop = true) {
+  if (!renderedCardGroups.length) return;
+  activeCardIndex = Math.max(0, Math.min(renderedCardGroups.length - 1, Number(index) || 0));
+  if (!singleQuestionMode) singleQuestionMode = true;
+  refreshQuestionPagerUi();
+  updateStudentWorkspaceLayout();
+  if (scrollTop) {
+    const anchor = document.getElementById("questionPagerBar");
+    anchor?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }
+}
+function toggleSingleQuestionMode() {
+  singleQuestionMode = !singleQuestionMode;
+  refreshQuestionPagerUi();
+  updateStudentWorkspaceLayout();
+}
+function buildStudentSelectOptions(placeholder, max, suffix, includeTrial = false) {
+  const opts = [`<option value="">${escapeHtml(placeholder)}</option>`];
+  if (includeTrial) opts.push('<option value="체험">체험</option>');
+  for (let i = 1; i <= max; i++) opts.push(`<option value="${i}">${i}${suffix}</option>`);
+  return opts.join("");
+}
+
 function updateProgress() {
   if (!EXAM) return;
   const cnt = EXAM.questions.filter(questionAnswered).length;
   document.getElementById("progressPill").textContent = `응답: ${cnt} / ${EXAM.questions.length}`;
+  refreshQuestionPagerUi();
 }
 
 function pickChoice(qNum, val, origVals, isMulti, prefix) {
@@ -815,9 +993,10 @@ function studentWorkspaceHtml() {
 function setExamScale(value) {
   const parsed=Number(value);if(!Number.isFinite(parsed))return;
   examScale=Math.max(70,Math.min(180,Math.round(parsed/10)*10));
-  const body=document.getElementById("examBody"),width=document.getElementById("examViewport")?.clientWidth;
+  const viewport=document.getElementById("examViewport"),body=document.getElementById("examBody"),width=viewport?.clientWidth;
   body.style.width=width>0?`${width}px`:"100%";
   body.style.zoom=String(examScale/100);
+  setClassFlag(viewport,"zoomed-exam",examScale>100);
   document.getElementById("examZoomRange").value=String(examScale);
   document.getElementById("examZoomLabel").textContent=`${examScale}%`;
   document.getElementById("examZoomOut").disabled=examScale<=70;
@@ -825,10 +1004,19 @@ function setExamScale(value) {
 }
 function updateStudentWorkspaceLayout() {
   if(document.getElementById("examZoomRange"))setExamScale(examScale);
-  const header=document.querySelector?.(".topbar");if(!header)return;
-  const height=Math.ceil(header.getBoundingClientRect().height);
-  document.getElementById("mainRoot").style.setProperty("--student-header-height",`${height+8}px`);
-  const panel=document.getElementById("questionNotesPanel");if(panel)panel.style.top=`${height+8}px`;
+  const layoutH = currentViewportSize().height || 800;
+  const header=document.querySelector?.(".topbar");
+  const headerH = header ? Math.ceil(header.getBoundingClientRect().height) : 0;
+  if(header){
+    document.getElementById("mainRoot").style.setProperty("--student-header-height",`${headerH+8}px`);
+    const panel=document.getElementById("questionNotesPanel");if(panel)panel.style.top=`${headerH+8}px`;
+  }
+  const toolsH = document.querySelector?.(".workspace-tools")?.getBoundingClientRect?.().height || 0;
+  const pagerBar = document.getElementById("questionPagerBar");
+  const pagerH = pagerBar && !pagerBar.hidden ? (pagerBar.getBoundingClientRect?.().height || 0) : 0;
+  const availH = Math.max(300, layoutH - headerH - toolsH - pagerH - 36);
+  document.documentElement?.style?.setProperty?.("--question-img-max-h", `${Math.max(220, Math.round(availH * 0.56))}px`);
+  document.documentElement?.style?.setProperty?.("--question-card-min-h", `${Math.max(260, Math.round(availH * 0.72))}px`);
 }
 function setNoteTool(tool) {
   if(!["pen","eraser"].includes(tool))return;
@@ -839,6 +1027,10 @@ function setNoteTool(tool) {
 function openQuestionNotes(num) {
   if(examSubmitted)return;
   const q=(EXAM?.questions || []).find((q)=>String(q.num)===String(num));if(!q)return;
+  if(singleQuestionMode && renderedCardGroups.length){
+    const targetIdx=renderedCardGroups.findIndex((group)=>group.some((item)=>String(item.num)===String(q.num)));
+    if(targetIdx>=0 && targetIdx!==activeCardIndex){activeCardIndex=targetIdx;refreshQuestionPagerUi();}
+  }
   finishNoteStroke();activeNoteNum=String(q.num);
   document.getElementById("questionNoteTitle").textContent=`${q.source_label || q.num}번 풀이 노트`;
   document.getElementById("noteQuestionSelect").value=activeNoteNum;
@@ -925,10 +1117,33 @@ function clearQuestionNote() {
   noteStroke=null;notePointerId=null;notePointerType=null;questionNotes.delete(activeNoteNum);
   document.getElementById("questionNoteCanvas").style.touchAction="pinch-zoom";drawQuestionNote();
 }
+let keyboardListenersAttached=false;
 function initStudentWorkspace() {
   questionNotes.clear();activeNoteNum=null;noteStroke=null;notePointerId=null;noteTool="pen";lastNotePenAt=0;
   setExamScale(100);
   updateStudentWorkspaceLayout();
+  updateKeyboardViewport();
+  if(!keyboardListenersAttached && typeof window!=="undefined" && window.visualViewport?.addEventListener){
+    keyboardListenersAttached=true;
+    window.visualViewport.addEventListener("resize",updateKeyboardViewport);
+    window.visualViewport.addEventListener("scroll",updateKeyboardViewport);
+  }
+  const examBody=document.getElementById("examBody");
+  if(examBody?.addEventListener){
+    examBody.addEventListener("focusin",(e)=>{
+      updateKeyboardViewport();
+      const tag=String(e?.target?.tagName || "").toUpperCase();
+      if((tag==="INPUT" || tag==="TEXTAREA") && typeof setTimeout==="function"){
+        setTimeout(()=>{
+          updateKeyboardViewport();
+          e.target?.scrollIntoView?.({block:"center",behavior:"smooth"});
+        },140);
+      }
+    });
+    examBody.addEventListener("focusout",()=>{
+      if(typeof setTimeout==="function")setTimeout(updateKeyboardViewport,100);
+    });
+  }
   document.getElementById("examZoomRange").addEventListener("input",(e)=>setExamScale(e.target.value));
   document.getElementById("examZoomOut").addEventListener("click",()=>setExamScale(examScale-10));
   document.getElementById("examZoomIn").addEventListener("click",()=>setExamScale(examScale+10));
@@ -962,32 +1177,37 @@ function startExamSession() {
 
   const ruleNotes = [];
   if (EXAM.time_limit_min > 0) ruleNotes.push(`제한 시간 ${EXAM.time_limit_min}분`);
-  if (EXAM.max_away_count > 0) ruleNotes.push(`${EXAM.max_away_count}회 이탈 시 자동 제출`);
+  if (awayDetectionEnabled && EXAM.max_away_count > 0) ruleNotes.push(`${EXAM.max_away_count}회 이탈 시 자동 제출`);
   ruleNotes.push("지문 복사·붙여넣기 제한");
-  const ruleLine = `<div style="margin-top:8px;font-size:0.8rem;color:var(--muted);">※ 학년·반·번호를 모두 입력해 주세요. (${ruleNotes.join(" · ")})</div>`;
+  const ruleLine = `<div style="margin-top:8px;font-size:0.84rem;color:var(--muted);">※ 학년·반·번호를 모두 선택해 주세요. (${ruleNotes.join(" · ")})</div>`;
 
   root.innerHTML = `
     <section class="card away-banner" id="awayBanner"></section>
     <section class="card">
       <div class="info-grid">
-        <div class="field"><label>학년 (필수)</label><input id="grade" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="예: 6" /></div>
-        <div class="field"><label>반 (필수)</label><input id="classNum" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="예: 1" /></div>
-        <div class="field"><label>번호 (필수)</label><input id="studentNum" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="예: 20" /></div>
+        <div class="field"><label for="grade">학년 (필수)</label><select id="grade" aria-label="학년 선택">${buildStudentSelectOptions("학년 선택", 6, "학년", TEACHER_TRIAL)}</select></div>
+        <div class="field"><label for="classNum">반 (필수)</label><select id="classNum" aria-label="반 선택">${buildStudentSelectOptions("반 선택", 15, "반", TEACHER_TRIAL)}</select></div>
+        <div class="field"><label for="studentNum">번호 (필수)</label><select id="studentNum" aria-label="번호 선택">${buildStudentSelectOptions("번호 선택", 40, "번", TEACHER_TRIAL)}</select></div>
       </div>
       ${ruleLine}
     </section>
     <section class="card result-banner" id="resultBanner"></section>
     ${studentWorkspaceHtml()}
+    <section class="card question-pager" id="questionPagerBar" hidden></section>
     <div class="exam-viewport" id="examViewport"><div id="examBody" class="exam-protected"></div></div>
+    <div class="question-pager-row" id="questionPagerBottom" style="margin:12px 0;" hidden></div>
     <div class="submit-bar" id="submitBar">
       <button type="button" class="btn-submit" id="submitBtn">답안 제출하기</button>
     </div>
   `;
 
+  activeCardIndex = 0;
+  singleQuestionMode = true;
   baseInnerWidth = studentLayoutViewport().width;
   baseInnerHeight = studentLayoutViewport().height;
   renderQuestions();
   initStudentWorkspace();
+  updateStudentWorkspaceLayout();
   attachAntiCopyHandlers();
   updateProgress();
   examStartedAt = Date.now();
@@ -1145,6 +1365,7 @@ async function init() {
 function renderQuestions() {
   const body = document.getElementById("examBody");
   matchingBoards.clear();matchingActive=null;matchingDrag=null;
+  renderedCardGroups=[];
   body.innerHTML="";
   if (EXAM.mode === "omr_pages" && EXAM.page_images && EXAM.page_images.length) {
     displayQuestions = EXAM.questions.map((q) => ({ ...q, _dispNum: q.num }));
@@ -1178,6 +1399,7 @@ function renderQuestions() {
       omrCard.appendChild(row);
     });
     body.appendChild(omrCard);
+    refreshQuestionPagerUi();
     return;
   }
 
@@ -1191,21 +1413,24 @@ function renderQuestions() {
   displayQuestions.forEach((q) => {
     const group=q.type==="matching"?matchingQuestionGroup(q):[q];
     if(group[0]!==q)return;
+    renderedCardGroups.push(group);
     const card = document.createElement("section");
-    card.className = "card";
-    let html = `<div style="font-size:1.02rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;"><strong style="color:var(--navy);margin-right:6px;">${escapeHtml(group.map((item)=>item.source_label || item._dispNum).join("·"))}.</strong>${escapeHtml(questionContent(q))}${q.multi ? ' <span style="font-size:0.8rem;color:var(--blue);font-weight:700;">[모두 고르기]</span>' : ''}</div>`;
+    card.className = "card question-card";
+    let stemHtml = `<div style="font-size:1.02rem;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;"><strong style="color:var(--navy);margin-right:6px;">${escapeHtml(group.map((item)=>item.source_label || item._dispNum).join("·"))}.</strong>${escapeHtml(questionContent(q))}${q.multi ? ' <span style="font-size:0.8rem;color:var(--blue);font-weight:700;">[모두 고르기]</span>' : ''}</div>`;
     if (q.images && q.images.length) {
-      html += `<div class="q-imgs ${imageQuestion(q)?"original-question":""}">${q.images.map((u) => `<img src="${u}" alt="${q._dispNum}번 원본 문제" />`).join("")}</div>`;
+      stemHtml += `<div class="q-imgs ${imageQuestion(q)?"original-question":""}">${q.images.map((u) => `<img src="${u}" alt="${q._dispNum}번 원본 문제" />`).join("")}</div>`;
     }
+    const hasTextInput = group.some((item)=>["short","sentence"].includes(item.type) || (item.type==="blanks" && (item.response_items || []).some((r)=>!r.choices?.length && r.type!=="ox")));
+    let answerHtml = "";
     if (isStructuredQuestion(q)) {
-      html += q.type==="matching"?matchingBoardHtml(group):structuredInputsHtml(q);
+      answerHtml += q.type==="matching"?matchingBoardHtml(group):structuredInputsHtml(q);
     } else if (q.type === "sentence") {
-      html += `<textarea class="short-input" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="문장으로 답을 입력하세요" oninput="setShort('${q.num}', this.value)"></textarea>`;
+      answerHtml += `<textarea class="short-input" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="문장으로 답을 입력하세요" oninput="setShort('${q.num}', this.value)"></textarea>`;
     } else if (q.type === "short") {
-      html += `<input type="text" class="short-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" oninput="setShort('${q.num}', this.value)" />`;
+      answerHtml += `<input type="text" class="short-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답을 입력하세요" oninput="setShort('${q.num}', this.value)" />`;
     } else {
       const origValsArg = `[${q._dispChoices.map((c) => `'${c.origVal}'`).join(",")}]`;
-      html += `<div class="choices">` + q._dispChoices.map((cObj, ci) => {
+      answerHtml += `<div class="choices">` + q._dispChoices.map((cObj, ci) => {
         return `
           <button type="button" class="choice-btn" id="ch-${q.num}-${cObj.origVal}" onclick="pickChoice('${q.num}', '${cObj.origVal}', ${origValsArg}, ${Boolean(q.multi)}, 'ch')">
             <span class="check-box">✓</span>
@@ -1215,9 +1440,10 @@ function renderQuestions() {
         `;
       }).join("") + `</div>`;
     }
-    card.innerHTML = group.map(questionNoteButtonHtml).join("")+html;
+    card.innerHTML = `${group.map(questionNoteButtonHtml).join("")}<div class="question-card-inner ${hasTextInput?"has-text-input":""}"><div class="question-stem-pane">${stemHtml}</div><div class="question-answer-pane">${answerHtml}</div></div>`;
     body.appendChild(card);
   });
+  refreshQuestionPagerUi();
 }
 
 async function submitExam(isAuto = false) {
@@ -1230,9 +1456,9 @@ async function submitExam(isAuto = false) {
   const numVal = numEl ? numEl.value.trim() : "";
 
   if (!isAuto) {
-    if (!gradeVal) { ignoreBlurUntil = Date.now() + 800; alert("학년을 입력해 주세요."); if (gradeEl) gradeEl.focus(); return; }
-    if (!classVal) { ignoreBlurUntil = Date.now() + 800; alert("반을 입력해 주세요."); if (classEl) classEl.focus(); return; }
-    if (!numVal) { ignoreBlurUntil = Date.now() + 800; alert("번호를 입력해 주세요."); if (numEl) numEl.focus(); return; }
+    if (!gradeVal) { ignoreBlurUntil = Date.now() + 800; alert("학년을 선택해 주세요."); if (gradeEl) gradeEl.focus(); return; }
+    if (!classVal) { ignoreBlurUntil = Date.now() + 800; alert("반을 선택해 주세요."); if (classEl) classEl.focus(); return; }
+    if (!numVal) { ignoreBlurUntil = Date.now() + 800; alert("번호를 선택해 주세요."); if (numEl) numEl.focus(); return; }
 
     const listForCheck = displayQuestions.length ? displayQuestions : EXAM.questions;
     const unanswered = listForCheck
@@ -1258,6 +1484,7 @@ async function submitExam(isAuto = false) {
     // Use text/plain to avoid CORS preflight OPTIONS on Google Apps Script
     if(TEACHER_TRIAL){
       examSubmitted=true;closeQuestionNotes();if(timerInterval){clearInterval(timerInterval);timerInterval=null;}
+      if(singleQuestionMode){singleQuestionMode=false;refreshQuestionPagerUi();}
       document.getElementById("submitBar").style.display="none";
       document.querySelectorAll("#mainRoot button,#mainRoot input,#mainRoot select,#mainRoot textarea").forEach((el)=>{el.disabled=true;});
       const banner=document.getElementById("resultBanner"),count=EXAM.questions.filter(questionAnswered).length;
@@ -1295,6 +1522,7 @@ async function submitExam(isAuto = false) {
     examSubmitted = true;
     closeQuestionNotes();
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    if (singleQuestionMode) { singleQuestionMode = false; refreshQuestionPagerUi(); }
     document.getElementById("submitBar").style.display = "none";
     document.querySelectorAll("#mainRoot button, #mainRoot input, #mainRoot select, #mainRoot textarea").forEach((el) => { el.disabled = true; });
     const banner = document.getElementById("resultBanner");

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>교사용 QR 시험지 배포 (웹 버전 테스트)</title>
+<title>QR 시험지 · 교사용</title>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
@@ -50,7 +50,7 @@
     border: none;
     border-radius: 9px;
     padding: 9px 15px;
-    font-size: 0.9rem;
+    font-size:.95rem;
     font-weight: 700;
     font-family: inherit;
     cursor: pointer;
@@ -64,7 +64,7 @@
   .btn-green { background: var(--green); color: #fff; }
   .btn-light { background: #e2e8f0; color: var(--slate); }
   .btn-red { background: var(--red-soft); color: var(--red); }
-  .btn-sm { padding: 6px 11px; font-size: 0.82rem; }
+  .btn-sm { padding: 6px 11px; font-size:.95rem; }
   .btn:hover { opacity: 0.92; }
 
   /* Auth Card */
@@ -88,7 +88,7 @@
   .tab-btn { border: none; background: transparent; padding: 13px; font-size: 0.95rem; font-weight: 700; font-family: inherit; color: var(--muted); cursor: pointer; }
   .tab-btn.active { background: #fff; color: var(--navy); border-bottom: 2.5px solid var(--navy); }
   .auth-body { padding: 22px 24px 26px; }
-  .err-box { display: none; background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 9px 12px; font-size: 0.86rem; font-weight: 600; margin-bottom: 12px; }
+  .err-box { display: none; background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 9px 12px; font-size:.95rem; font-weight: 600; margin-bottom: 12px; }
   .err-box.show { display: block; }
 
   .container { max-width: 1120px; margin: 22px auto; padding: 0 18px 60px; }
@@ -100,8 +100,8 @@
 
   .exam-list { display: flex; flex-direction: column; gap: 10px; }
   .exam-item { border: 1px solid var(--border); border-radius: 11px; padding: 13px 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: #fcfdff; }
-  .exam-meta { font-size: 0.82rem; color: var(--muted); }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+  .exam-meta { font-size:.95rem; color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size:.95rem; font-weight: 700; }
   .badge-open { background: var(--green-soft); color: var(--green); }
   .badge-closed { background: var(--red-soft); color: var(--red); }
   .exam-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -110,10 +110,10 @@
   #editorSection.show { display: block; }
   .editor-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
   .field { margin-bottom: 10px; }
-  .field label { display: block; font-size: 0.78rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
-  .field input, .field select, .field textarea { width: 100%; font-family: inherit; font-size: 0.92rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  .field label { display: block; font-size:.95rem; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+  .field input, .field select, .field textarea { width: 100%; font-family: inherit; font-size:.95rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
   .fast-answer-bar { background: var(--blue-soft); border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .fast-answer-bar input { flex: 1; min-width: 220px; padding: 7px 10px; border: 1px solid #93c5fd; border-radius: 8px; font-size: 0.92rem; }
+  .fast-answer-bar input { flex: 1; min-width: 220px; padding: 7px 10px; border: 1px solid #93c5fd; border-radius: 8px; font-size:.95rem; }
   .q-edit-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; background: #fafcff; }
   .q-edit-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
   .ans-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -146,19 +146,19 @@
   .question-edit-layout { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);gap:18px;margin-top:14px;align-items:start; }
   .question-edit-panel { min-width:0;padding:16px;border:1px solid var(--border);border-radius:12px;background:#fff; }
   .question-edit-panel h3 { margin:0 0 12px;color:var(--navy);font-size:1rem; }
-  .question-edit-panel h4 { margin:16px 0 8px;font-size:.92rem; }
-  .question-edit-help { color:var(--muted);font-size:.83rem;line-height:1.7;margin:6px 0 12px; }
+  .question-edit-panel h4 { margin:16px 0 8px;font-size:.95rem; }
+  .question-edit-help { color:var(--muted);font-size:.95rem;line-height:1.7;margin:6px 0 12px; }
   .question-type-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
   .question-type-option { display:flex;align-items:start;gap:8px;padding:10px;border:1.5px solid var(--border);border-radius:9px;cursor:pointer; }
   .question-type-option:has(input:checked) { border-color:var(--blue);background:#eff6ff; }
-  .question-type-option small { display:block;color:var(--muted);font-size:.76rem;margin-top:3px; }
-  .teacher-review-toggle { display:block;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;margin:10px 0;font-weight:600;font-size:.88rem; }
+  .question-type-option small { display:block;color:var(--muted);font-size:.95rem;margin-top:3px; }
+  .teacher-review-toggle { display:block;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;margin:10px 0;font-weight:600;font-size:.95rem; }
   .response-edit-row { border:1px solid var(--border);border-radius:9px;margin:12px 0;padding:12px; }
-  .response-edit-row label { display:block;font-size:.83rem;margin:6px 0; }
+  .response-edit-row label { display:block;font-size:.95rem;margin:6px 0; }
   .response-edit-row label input:not([type=checkbox]),.response-edit-row textarea { max-width:100%; }
   @media(max-width:950px) { .question-edit-layout {grid-template-columns:minmax(0,1fr);} }
-  .answer-ready { color:var(--green);font-size:0.78rem; }
-  .answer-missing { color:#b45309;font-size:0.78rem; }
+  .answer-ready { color:var(--green);font-size:.95rem; }
+  .answer-missing { color:#b45309;font-size:.95rem; }
   @media(max-width:700px) { .answer-row {padding:12px;} .answer-checkbox {padding:9px;min-height:44px;} }
 
   .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.72); z-index: 100; align-items: center; justify-content: center; padding: 18px; }
@@ -167,15 +167,15 @@
   .modal.fullscreen { max-width: 94vw; padding: 32px; }
   .modal.fullscreen #qrImg { width: min(56vh, 460px); height: min(56vh, 460px); }
   #qrImg { width: 260px; height: 260px; border: 1px solid var(--border); border-radius: 12px; margin: 12px auto; display: block; }
-  .url-box { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: monospace; font-size: 0.85rem; word-break: break-all; margin: 10px 0; }
+  .url-box { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: monospace; font-size:.95rem; word-break: break-all; margin: 10px 0; }
 
   .preview-modal { background: #f1f5f9; border-radius: 16px; max-width: 860px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; text-align: left; }
   .preview-modal.mobile-width { max-width: 430px; }
   .preview-header { background: var(--navy); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
   .preview-body { overflow-y: auto; padding: 18px; flex: 1; }
   .pv-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-  .pv-passage { background: #f8fafc; border: 1px solid var(--border); border-left: 4px solid var(--navy); border-radius: 8px; padding: 10px 12px; margin: 8px 0; white-space: pre-line; font-size: 0.93rem; }
-  .pv-choice { border: 1.5px solid var(--border); border-radius: 9px; padding: 9px 12px; margin-top: 6px; font-size: 0.93rem; background: #fff; }
+  .pv-passage { background: #f8fafc; border: 1px solid var(--border); border-left: 4px solid var(--navy); border-radius: 8px; padding: 10px 12px; margin: 8px 0; white-space: pre-line; font-size:.95rem; }
+  .pv-choice { border: 1.5px solid var(--border); border-radius: 9px; padding: 9px 12px; margin-top: 6px; font-size:.95rem; background: #fff; }
   .loading-overlay { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.58); z-index: 300; align-items: center; justify-content: center; padding: 18px; backdrop-filter: blur(2px); }
   .loading-overlay.show { display: flex; }
   .loading-card { background: #fff; border-radius: 16px; max-width: 420px; width: 100%; padding: 24px 26px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.28); }
@@ -183,16 +183,78 @@
   .loading-bar-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #2563eb 0%, #60a5fa 50%, #2563eb 100%); background-size: 200% 100%; animation: barShimmer 1.2s linear infinite; transition: width 0.25s ease; }
   @keyframes barShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
   @media (max-width: 860px) { .grid-top { grid-template-columns: 1fr; } }
+
+  /* Large, high-contrast controls throughout the teacher workspace. */
+  html { font-size:20px; }
+  body { line-height:1.65; }
+  :root { --muted:#334155;--border:#94a3b8;--blue:#1d4ed8; }
+  .container,.header-inner { max-width:1280px; }
+  header h1 { font-size:1.4rem; }
+  .auth-card { max-width:500px; }
+  .card { padding:24px; }
+  .card h2 { font-size:1.25rem; }
+  button,input,select,textarea { font-family:inherit; }
+  input,select,textarea { font-size:1rem;line-height:1.4; }
+  select,input:not([type=checkbox]):not([type=radio]):not([type=file]) { min-height:48px; }
+  .btn,.btn-sm,.tab-btn { min-height:48px;font-size:1rem;padding:11px 18px;justify-content:center;line-height:1.4; }
+  .btn-light { background:#fff;border:1.5px solid #64748b; }
+  .btn-primary,.btn-blue,.btn-green { box-shadow:0 2px 0 rgba(15,23,42,.18); }
+  .btn:hover { opacity:1;filter:brightness(.94); }
+  .btn:disabled { opacity:.5;cursor:not-allowed;box-shadow:none; }
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.dropzone:focus-visible {
+    outline:4px solid #d97706;outline-offset:3px;
+  }
+  .field label { font-size:.95rem;color:var(--slate); }
+  .field input,.field select,.field textarea,.answer-row input,.answer-row select {
+    font-size:1rem;min-height:48px;border-width:1.5px;
+  }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea { max-width:100%; }
+  input[type=number] { min-width:80px; }
+  input[type=checkbox],input[type=radio] { width:24px;height:24px;accent-color:var(--blue);vertical-align:middle;flex-shrink:0; }
+  textarea { font-size:1rem;line-height:1.6;padding:12px; }
+  .ans-pill { min-width:48px;height:48px;font-size:1rem; }
+  .answer-checkbox { min-height:52px;padding:12px 16px; }
+  .answer-checkbox:has(input:checked),.question-type-option:has(input:checked) { border-width:3px;background:#dbeafe; }
+  .question-edit-panel h3 { font-size:1.15rem; }
+  .question-edit-panel h4 { font-size:1rem; }
+  .question-type-option { align-items:center;min-height:60px;padding:14px; }
+  .question-type-option small { display:none; }
+  .question-image-add { padding:16px;margin:14px 0;background:#eff6ff;border:2px solid #93c5fd;border-radius:12px; }
+  .question-image-add input[readonly] { min-height:48px;font-size:1rem!important; }
+  .modal { max-height:94dvh;overflow:auto; }
+  .modal-backdrop { padding:12px; }
+  summary { cursor:pointer;font-weight:700;min-height:48px;padding:10px 0;color:var(--navy); }
+  .extra-settings { border:1px solid var(--border);border-radius:10px;padding:0 16px;margin:12px 0;background:#f8fafc; }
+  .extra-settings .editor-bar { margin:8px 0;border:0; }
+  .editor-actions { display:flex;gap:12px;flex-wrap:wrap;align-items:center; }
+  #saveAndQrBtn { min-height:56px;padding:14px 24px;font-size:1.1rem; }
+  .workflow { list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px; }
+  .workflow li { display:flex;gap:12px;align-items:center;background:white;border:1px solid var(--border);border-radius:12px;padding:16px;font-weight:700; }
+  .workflow b { display:grid;place-items:center;min-width:38px;height:38px;border-radius:50%;background:var(--navy);color:white; }
+  .dropzone { padding:28px 18px;border-width:3px; }
+  .dropzone strong { display:block;font-size:1.25rem; }
+  .review-summary { border-left:6px solid var(--blue);font-size:1rem; }
+  @media(max-width:1000px) { .question-edit-layout {grid-template-columns:minmax(0,1fr);} }
+  @media(max-width:600px) {
+    .container { padding:0 12px 40px; }
+    .card,.question-edit-panel { padding:16px; }
+    .workflow { gap:6px; }.workflow li { display:block;text-align:center;padding:12px 4px;font-size:.95rem; }.workflow b { margin:0 auto 6px; }
+    .editor-actions { width:100%; }.editor-actions .btn { flex:1 1 45%; }#saveAndQrBtn { flex-basis:100%; }
+    .editor-bar>.field { min-width:0!important;width:100%;flex:1 1 100%!important; }
+    .fast-answer-bar textarea { min-width:0!important;width:100%;flex-basis:100%!important; }
+    .question-type-grid {grid-template-columns:minmax(0,1fr);}
+    .preview-modal { max-height:94dvh; }.preview-header { padding:12px; }.preview-body { padding:12px; }
+  }
 </style>
 </head>
 <body>
 
 <header>
   <div class="header-inner">
-    <h1>교사용 QR 시험지 배포 (100% 웹 버전 테스트)</h1>
+    <h1>QR 시험지 · 교사용</h1>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <button type="button" class="btn btn-light btn-sm" id="openApiConfigBtn">⚙ 웹앱 주소 설정</button>
-      <span id="userBadge" style="display:none;font-size:0.88rem;font-weight:700;"></span>
+      <button type="button" class="btn btn-light btn-sm" id="openApiConfigBtn">연결 설정</button>
+      <span id="userBadge" style="display:none;font-size:.95rem;font-weight:700;"></span>
       <button type="button" class="btn btn-light btn-sm" id="logoutBtn" style="display:none;">로그아웃</button>
     </div>
   </div>
@@ -218,56 +280,50 @@
         <div class="field"><label>비밀번호 (6자 이상 권장)</label><input id="regPassword" type="password" required minlength="4" autocomplete="new-password" placeholder="예: tg2026!@" /></div>
         <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">계정 만들기</button>
       </form>
-      <div style="margin-top:12px;font-size:0.78rem;color:var(--muted);text-align:center;">
-        ※ 테스트용 <code>Code.gs</code>(웹 버전)가 배포된 구글 스크립트 주소가 필요합니다.
-      </div>
     </div>
   </div>
 </div>
 
 <!-- Teacher Workspace -->
 <main class="container" id="appSection" style="display:none;">
+  <ol class="workflow" aria-label="시험지 배부 순서"><li><b>1</b>시험지 올리기</li><li><b>2</b>정답 확인</li><li><b>3</b>QR 배부</li></ol>
   <div class="grid-top">
     <section class="card">
-      <h2>1. 시험지 올리기 (HWP · HWPX · PDF · 이미지)</h2>
-      <div class="dropzone" id="dropzone">
-        <div style="font-size:1.02rem;font-weight:700;color:var(--navy);margin-bottom:6px;">
-          클릭하거나 .hwp / .hwpx / .pdf / 이미지 파일을 끌어다 놓으세요
-        </div>
-        <div style="font-size:0.84rem;color:var(--muted);">
-          문제·지문·보기·그림을 원본 이미지로 가져오고 답안 입력란을 만듭니다. 설치나 유료 AI 연결 없이 브라우저에서 처리합니다.
-        </div>
+      <h2>시험지 올리기</h2>
+      <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="시험지 파일 선택" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fileInput').click();}">
+        <strong>＋ 파일 선택</strong>
+        <div>한글 · PDF · 이미지</div>
         <input id="fileInput" type="file" accept=".hwpx,.pdf,.png,.jpg,.jpeg,.webp,.hwp" multiple hidden />
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;">
-        <label style="font-size:0.85rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
+        <label style="font-size:.95rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="forcePageMode" />
-          문항별 이미지 대신 원본 페이지 전체 + 답안표 사용
+          원본 그대로 보기
         </label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-light btn-sm" id="manualNewBtn">+ 빈 시험지 만들기</button>
-          <button type="button" class="btn btn-blue btn-sm" id="sampleBtn">샘플 시험지 불러오기</button>
+          <button type="button" class="btn btn-light btn-sm" id="sampleBtn">예시 보기</button>
         </div>
       </div>
-      <div id="parseStatus" style="margin-top:10px;font-size:0.88rem;color:var(--blue);font-weight:600;"></div>
+      <div id="parseStatus" style="margin-top:10px;font-size:.95rem;color:var(--blue);font-weight:600;"></div>
     </section>
 
     <section class="card">
-      <h2>2. 내 시험지 목록</h2>
+      <h2>내 시험지</h2>
       <div class="exam-list" id="examList">
-        <div style="color:var(--muted);font-size:0.9rem;">불러오는 중...</div>
+        <div style="color:var(--muted);font-size:.95rem;">불러오는 중...</div>
       </div>
     </section>
   </div>
 
   <section class="card" id="editorSection">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
-      <h2 style="margin:0;">문항 및 정답 설정</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <h2 style="margin:0;">정답 확인</h2>
+      <div class="editor-actions">
         <button type="button" class="btn btn-light btn-sm" id="closeEditorBtn">닫기</button>
-        <button type="button" class="btn btn-blue btn-sm" id="previewEditorBtn">✍️ 학생 문제지에서 정답 입력</button>
-        <button type="button" class="btn btn-light btn-sm" id="studentTrialBtn" onclick="openStudentTrial()">🧑‍🎓 학생처럼 풀어보기</button>
-        <button type="button" class="btn btn-green" id="saveAndQrBtn">☁️ 저장하고 QR 발급</button>
+        <button type="button" class="btn btn-blue btn-sm" id="previewEditorBtn">시험지 미리보기</button>
+        <button type="button" class="btn btn-light btn-sm" id="studentTrialBtn" onclick="openStudentTrial()">직접 풀어보기</button>
+        <button type="button" class="btn btn-green" id="saveAndQrBtn">저장 · QR 만들기</button>
       </div>
     </div>
 
@@ -275,7 +331,7 @@
       <div class="field" style="margin:0;flex:1;">
         <label for="importVariantSelect">가져올 시험지</label>
         <select id="importVariantSelect" onchange="selectImportVariant(this.value)"></select>
-        <div style="margin-top:6px;font-size:0.83rem;color:var(--muted);">이 파일에는 여러 시험지가 있습니다. 같은 시험지의 인쇄용 복사본은 하나로 합쳤습니다. 선택한 구성만 저장·배포됩니다.</div>
+        <div style="margin-top:6px;color:var(--muted);">사용할 시험지를 선택하세요.</div>
       </div>
     </div>
 
@@ -290,21 +346,22 @@
       <div class="field" style="margin:0;min-width:200px;">
         <label>시험 방식</label>
         <select id="edMode">
-          <option value="cards">문항 카드형 (텍스트/그림 + 보기)</option>
-          <option value="omr_pages">원본 페이지 이미지 + OMR 체크</option>
+          <option value="cards">한 문제씩 보기</option>
+          <option value="omr_pages">원본 그대로 보기</option>
         </select>
       </div>
       <div class="field" style="margin:0;min-width:210px;">
         <label>제출 후 결과 공개</label>
         <select id="edScoreMode">
-          <option value="full">점수 + 정답 + 해설 바로 공개</option>
-          <option value="score_only">점수만 공개 (정답·해설 숨김)</option>
-          <option value="none">제출 완료만 표시 (점수·정답 숨김)</option>
+          <option value="full">점수·정답·해설 공개</option>
+          <option value="score_only">점수만 공개</option>
+          <option value="none">공개하지 않음</option>
         </select>
       </div>
     </div>
 
-    <div class="editor-bar" style="margin-top:-4px;background:#f8fbff;">
+    <details class="extra-settings"><summary>시험 설정 · 시간과 입장 코드</summary>
+    <div class="editor-bar">
       <div class="field" style="margin:0;min-width:155px;">
         <label>⏱ 제한 시간 (분, 0=무제한)</label>
         <input id="edTimeLimit" type="number" min="0" max="180" step="1" value="0" placeholder="0" />
@@ -316,7 +373,7 @@
         </label>
         <input id="edEntryPin" type="text" maxlength="10" autocomplete="off" placeholder="체크 시 코드 입력 (예: 4829)" disabled />
       </div>
-      <div class="field" style="margin:0;min-width:205px;">
+      <div class="field" id="edMaxAwayWrap" style="margin:0;min-width:205px;display:none;">
         <label>🚨 화면 이탈 제한</label>
         <select id="edMaxAway">
           <option value="3">3회 이탈 시 자동 제출 (권장)</option>
@@ -325,23 +382,27 @@
         </select>
       </div>
     </div>
+    </details>
 
     <div id="pagePreviewWrap" style="display:none;">
-      <div style="font-size:0.85rem;font-weight:700;color:var(--muted);">원본 시험지 페이지 미리보기</div>
+      <div style="font-size:.95rem;font-weight:700;color:var(--muted);">원본 시험지 페이지 미리보기</div>
       <div class="page-preview-strip" id="pagePreviewStrip"></div>
     </div>
 
+    <details class="extra-settings"><summary>문제 추가 · 원본 불러오기</summary>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;">
       <button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder()">✂️ 원본에서 새 문항 만들기</button>
       <label class="btn btn-light btn-sm" style="cursor:pointer;">원본 페이지 불러오기<input type="file" id="sourcePagesInput" accept=".hwp,.hwpx,.pdf,image/*" multiple style="display:none;" onchange="loadEditorSourcePages(this)" /></label>
-      <span style="font-size:.8rem;color:var(--muted);">원본에서 필요한 문제 영역을 다시 선택할 수 있습니다.</span>
     </div>
+    </details>
+    <details class="extra-settings"><summary>정답 한꺼번에 입력</summary>
     <div class="fast-answer-bar">
-      <strong style="font-size:0.88rem;color:var(--navy);">⚡ 빠른 정답 일괄 입력:</strong>
+      <strong style="color:var(--navy);">정답 붙여넣기</strong>
       <textarea id="fastAnswersInput" rows="2" style="flex:1;min-width:220px;" placeholder="정답을 한꺼번에 붙여넣으세요. 예: 2, O/X, 1/3 또는 번호가 있는 정답지 1. ② 2. ③"></textarea>
       <button type="button" class="btn btn-blue btn-sm" id="applyFastAnswersBtn">1번부터 적용</button>
       <button type="button" class="btn btn-light btn-sm" id="addQuestionBtn">+ 문항 추가</button>
     </div>
+    </details>
 
     <div id="reviewSummary" class="review-summary" role="status"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
@@ -349,8 +410,8 @@
       <button type="button" class="btn btn-light btn-sm" id="reviewViewBtn" onclick="setEditorView('review')">내용 확인 필요</button>
       <button type="button" class="btn btn-light btn-sm" id="allViewBtn" onclick="setEditorView('all')">전체 문항 편집</button>
       <button type="button" class="btn btn-light btn-sm" id="answerKeyPreviewBtn" style="display:none;" onclick="showAnswerKeyPreview()">정답지 원본 확인</button>
-      <label style="font-size:0.84rem;align-self:center;"><input type="checkbox" id="showCompletedAnswers" checked onchange="renderEditorQuestions()" /> 완료한 정답도 보기</label>
-      <label style="font-size:0.84rem;align-self:center;">유형별 보기 <select id="recognitionFilter" onchange="setRecognitionFilter(this.value)"><option value="">전체 유형</option><option value="choice">선택형</option><option value="judgment">OX·참거짓</option><option value="matching">연결·짝짓기</option><option value="cloze">빈칸 완성</option><option value="summary">요약·표 완성</option><option value="ordering">순서·배열</option><option value="vocabulary">어휘</option><option value="reading">독해</option><option value="phonics">파닉스</option><option value="writing">문장 쓰기</option><option value="subquestions">여러 꼬리문제</option><option value="activity">활동형</option><option value="short_answer">단답</option></select></label>
+      <label style="font-size:.95rem;align-self:center;"><input type="checkbox" id="showCompletedAnswers" checked onchange="renderEditorQuestions()" /> 완료한 정답도 보기</label>
+      <label style="font-size:.95rem;align-self:center;">유형별 보기 <select id="recognitionFilter" onchange="setRecognitionFilter(this.value)"><option value="">전체 유형</option><option value="choice">선택형</option><option value="judgment">OX·참거짓</option><option value="matching">연결·짝짓기</option><option value="cloze">빈칸 완성</option><option value="summary">요약·표 완성</option><option value="ordering">순서·배열</option><option value="vocabulary">어휘</option><option value="reading">독해</option><option value="phonics">파닉스</option><option value="writing">문장 쓰기</option><option value="subquestions">여러 꼬리문제</option><option value="activity">활동형</option><option value="short_answer">단답</option></select></label>
     </div>
     <details id="importNotes" style="display:none;margin:8px 0;color:var(--muted);"></details>
     <div id="editorNotice" role="alert" style="display:none;padding:10px;color:#92400e;background:#fffbeb;border-radius:8px;margin:8px 0;"></div>
@@ -364,7 +425,7 @@
   <div class="modal" id="qrModalBox">
     <h2 id="qrExamTitle" style="margin:0 0 6px;color:var(--navy);"></h2>
     <div id="qrPinBanner" style="display:none;margin:8px auto 6px;padding:7px 14px;border-radius:10px;background:var(--blue-soft);color:var(--navy);font-weight:800;font-size:1.05rem;"></div>
-    <div style="font-size:0.88rem;color:var(--muted);">학생들이 태블릿/스마트폰 카메라로 아래 QR코드를 스캔하면 바로 응시합니다.</div>
+    <div style="font-size:.95rem;color:var(--muted);">학생에게 이 QR 코드를 보여주세요.</div>
     <div id="qrGeneratingMsg" style="display:none;padding:36px 0;color:var(--blue);font-weight:700;">⏳ QR 코드 이미지를 생성하고 있습니다...</div>
     <img id="qrImg" alt="시험지 QR코드" />
     <div class="url-box" id="qrUrlText"></div>
@@ -399,7 +460,7 @@
 <div class="modal-backdrop" id="studentTrialModal">
   <div class="preview-modal" style="width:min(1100px,96vw);height:94vh;display:flex;flex-direction:column;">
     <div class="preview-header"><strong>학생 체험 · 정답 입력 없이 테스트</strong><div style="display:flex;gap:6px;"><button type="button" class="btn btn-light btn-sm" onclick="openStudentTrial()">처음부터 다시 풀기</button><button type="button" class="btn btn-light btn-sm" onclick="closeStudentTrial()">닫기</button></div></div>
-    <div style="padding:8px 14px;background:#eff6ff;font-size:0.85rem;">현재 초안을 학생 화면에서 풀어봅니다. 체험 답안은 정답 설정이나 학생 제출 기록에 반영되지 않습니다.</div>
+    <div style="padding:8px 14px;background:#eff6ff;font-size:.95rem;">연습용 화면입니다. 답안은 저장되지 않습니다.</div>
     <iframe id="studentTrialFrame" title="학생 시험지 체험" style="width:100%;flex:1;border:0;min-height:0;"></iframe>
   </div>
 </div>
@@ -415,7 +476,7 @@
         <button type="button" class="btn btn-light btn-sm" id="closeResBtn">닫기</button>
       </div>
     </div>
-    <div id="resBody" style="overflow:auto;flex:1;font-size:0.9rem;"></div>
+    <div id="resBody" style="overflow:auto;flex:1;font-size:.95rem;"></div>
   </div>
 </div>
 
@@ -443,10 +504,10 @@
 <div class="modal-backdrop" id="cropModal">
   <div class="modal" style="max-width:920px;width:96%;max-height:92vh;overflow:auto;text-align:left;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      <h2 style="margin:0;color:var(--navy);font-size:1.1rem;"><span id="cropTitle">✂️ 문제 이미지 자르기</span> <span id="cropTargetLabel" style="font-size:0.9rem;color:var(--blue);font-weight:600;"></span></h2>
+      <h2 style="margin:0;color:var(--navy);font-size:1.1rem;"><span id="cropTitle">✂️ 문제 이미지 자르기</span> <span id="cropTargetLabel" style="font-size:.95rem;color:var(--blue);font-weight:600;"></span></h2>
       <button type="button" class="btn btn-light btn-sm" id="closeCropBtn">닫기</button>
     </div>
-    <p id="cropHelp" style="margin:0 0 8px;font-size:0.84rem;color:var(--muted);"></p>
+    <p id="cropHelp" style="margin:0 0 8px;font-size:.95rem;color:var(--muted);"></p>
     <div id="cropPageTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
     <div style="display:flex;gap:8px;align-items:center;margin:8px 0;"><span>선택 화면</span><button type="button" class="btn btn-light btn-sm" onclick="setCropDisplayZoom(cropDisplayZoom-25)">−</button><output id="cropDisplayScale">100%</output><button type="button" class="btn btn-light btn-sm" onclick="setCropDisplayZoom(cropDisplayZoom+25)">＋</button><button type="button" class="btn btn-light btn-sm" onclick="setCropDisplayZoom(100)">화면 맞춤</button></div>
     <div id="sourceQuestionOptions" hidden style="margin:10px 0;padding:10px;background:#eff6ff;border-radius:8px;">
@@ -455,7 +516,7 @@
         <label>보기 개수 <input type="number" id="sourceChoiceCount" min="2" max="10" value="5" style="width:60px;" /></label>
         <label>답칸 수 <input type="number" id="sourceResponseCount" min="1" max="30" value="1" style="width:60px;" /></label>
       </div>
-      <p id="sourceRegionHelp" style="margin:6px 0;font-size:.84rem;"></p>
+      <p id="sourceRegionHelp" style="margin:6px 0;font-size:.95rem;"></p>
       <button type="button" class="btn btn-light btn-sm" id="addSourceRegionBtn">＋ 선택 영역 담기</button>
       <div id="sourceRegionList" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
     </div>
@@ -463,7 +524,7 @@
       <canvas id="cropCanvas" style="max-width:100%;height:auto;border:1px solid var(--border);border-radius:6px;cursor:crosshair;touch-action:none;display:inline-block;"></canvas>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
-      <span id="cropSelInfo" style="font-size:0.83rem;color:var(--muted);">드래그하여 영역을 선택해 주세요.</span>
+      <span id="cropSelInfo" style="font-size:.95rem;color:var(--muted);">드래그하여 영역을 선택해 주세요.</span>
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn btn-light btn-sm" id="cancelCropBtn">취소</button>
         <button type="button" class="btn btn-primary btn-sm" id="applyCropBtn" disabled>✂️ 선택 영역 이 문항에 넣기</button>
@@ -477,7 +538,7 @@
   <div class="loading-card">
     <div id="loadingTitle" style="font-size:1.06rem;font-weight:800;color:var(--navy);">처리 중입니다...</div>
     <div class="loading-bar-track"><div class="loading-bar-fill" id="loadingBarFill"></div></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;color:var(--muted);">
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:.95rem;color:var(--muted);">
       <span id="loadingSub">잠시만 기다려 주세요...</span>
       <strong id="loadingPct" style="color:var(--blue);">0%</strong>
     </div>
@@ -488,6 +549,8 @@
 const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbykvpnccwVJLeZDZDklKIuMgNS8PDWiGZ8m8gVT0mAUNeZmqM11n_4G1aok0OKDLFLn/exec";
 const DEFAULT_VIEWER_URL = new URL("index.html", window.location.href).href;
 const CIRCLED = ["①", "②", "③", "④", "⑤"];
+// 화면 이탈 감지를 다시 켜려면 true로 변경하세요 (index.html의 AWAY_DETECTION_ENABLED도 함께 true로 설정).
+const AWAY_DETECTION_ENABLED = false;
 
 if (window.pdfjsLib) {
   pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
@@ -3151,11 +3214,11 @@ async function loadExams() {
   const list = document.getElementById("examList");
   const data = await apiCall({ action: "list_exams" });
   if (!data.ok) {
-    list.innerHTML = `<div style="color:var(--red);font-size:0.88rem;">목록 로드 실패: ${escapeHtml(data.error || "Code.gs 웹 버전 배포 확인 필요")}</div>`;
+    list.innerHTML = `<div style="color:var(--red);font-size:.95rem;">목록 로드 실패: ${escapeHtml(data.error || "Code.gs 웹 버전 배포 확인 필요")}</div>`;
     return;
   }
   if (!data.exams.length) {
-    list.innerHTML = `<div style="color:var(--muted);font-size:0.9rem;">아직 등록된 시험지가 없습니다. 왼쪽에서 HWPX/PDF를 올리거나 샘플 시험지를 불러와 보세요.</div>`;
+    list.innerHTML = `<div style="color:var(--muted);font-size:.95rem;">아직 등록된 시험지가 없습니다. 왼쪽에서 HWPX/PDF를 올리거나 샘플 시험지를 불러와 보세요.</div>`;
     return;
   }
   list.innerHTML = "";
@@ -3163,7 +3226,7 @@ async function loadExams() {
     const metaTags = [];
     if (ex.time_limit_min > 0) metaTags.push(`⏱ ${ex.time_limit_min}분`);
     if (ex.entry_pin) metaTags.push(`🔐 코드 ${ex.entry_pin}`);
-    if (ex.max_away_count > 0) metaTags.push(`🚨 ${ex.max_away_count}회 이탈제한`);
+    if (AWAY_DETECTION_ENABLED && ex.max_away_count > 0) metaTags.push(`🚨 ${ex.max_away_count}회 이탈제한`);
     const extraMeta = metaTags.length ? ` · ${metaTags.join(" · ")}` : "";
     const div = document.createElement("div");
     div.className = "exam-item";
@@ -3223,9 +3286,11 @@ function openEditor(exam, variants = []) {
   document.getElementById("edUsePin").checked = Boolean(pinVal);
   document.getElementById("edEntryPin").value = pinVal;
   document.getElementById("edEntryPin").disabled = !pinVal;
-  const maxAwayVal = currentExam.max_away_count !== undefined ? String(currentExam.max_away_count) : "3";
+  const maxAwayWrap = document.getElementById("edMaxAwayWrap");
+  if (maxAwayWrap) maxAwayWrap.style.display = AWAY_DETECTION_ENABLED ? "" : "none";
+  const maxAwayVal = AWAY_DETECTION_ENABLED && currentExam.max_away_count !== undefined ? String(currentExam.max_away_count) : "0";
   const maxAwayEl = document.getElementById("edMaxAway");
-  maxAwayEl.value = ["0", "3", "5"].includes(maxAwayVal) ? maxAwayVal : "3";
+  maxAwayEl.value = AWAY_DETECTION_ENABLED ? (["0", "3", "5"].includes(maxAwayVal) ? maxAwayVal : "3") : "0";
   const logoWrap = document.getElementById("edLogoWrap");
   if (currentExam.header_logo) {
     logoWrap.style.display = "flex";
@@ -3269,7 +3334,7 @@ function updateReviewSummary() {
   if(!currentExam)return;
   const state=examReadiness(currentExam), el=document.getElementById("reviewSummary");
   if(!el)return;
-  el.innerHTML=`<strong>${state.total}문항 준비됨 · 정답 ${state.answered}/${state.total} 완료</strong>${state.imported?` · 정답지에서 ${state.imported}개 자동 입력`:""}<div style="font-size:0.86rem;">${state.missing.length?`정답 ${state.missing.length}개만 입력하면 됩니다.`:"정답 입력이 완료되었습니다. 미리보기 후 QR을 발급하세요."}${state.review.length?` 내용 확인이 필요한 문항 ${state.review.length}개가 있습니다.`:""}</div>`;
+  el.innerHTML=`<strong>정답 ${state.answered} / ${state.total} 입력 완료</strong><div>${state.missing.length?`남은 정답 ${state.missing.length}개`:"준비 완료 · 저장하고 QR을 만드세요."}${state.review.length?` · 내용 확인 ${state.review.length}개`:""}</div>`;
   document.getElementById("reviewViewBtn").textContent=`내용 확인 필요 (${state.review.length})`;
   for(const [id,mode] of [["answersViewBtn","answers"],["reviewViewBtn","review"],["allViewBtn","all"]]) {
     const button=document.getElementById(id);
@@ -3665,10 +3730,10 @@ function renderCompactAnswerTable(list) {
     if(!all && group.every(qi=>answerIsComplete(currentExam.questions[qi])) && q.type!=="sentence")return;
     count++;
     const row=document.createElement("div");row.className="answer-row";
-    row.innerHTML=`<div class="answer-row-header"><strong>${group.map(qi=>currentExam.questions[qi].num).join("·")}번 · ${escapeHtml(types[q.type] || q.type)}</strong>${group.map(qi=>`<span>${group.length>1?`${currentExam.questions[qi].num}번 `:""}<span id="answer-status-${qi}" class="${answerIsComplete(currentExam.questions[qi])?"answer-ready":"answer-missing"}">${answerIsComplete(currentExam.questions[qi])?"입력 완료":"미입력"}</span></span>`).join("")}<button type="button" class="btn btn-light btn-sm" onclick="focusQuestion(${idx})">유형·내용 수정</button></div>
+    row.innerHTML=`<div class="answer-row-header"><strong>${group.map(qi=>currentExam.questions[qi].num).join("·")}번 · ${escapeHtml(types[q.type] || q.type)}</strong>${group.map(qi=>`<span>${group.length>1?`${currentExam.questions[qi].num}번 `:""}<span id="answer-status-${qi}" class="${answerIsComplete(currentExam.questions[qi])?"answer-ready":"answer-missing"}">${answerIsComplete(currentExam.questions[qi])?"입력 완료":"미입력"}</span></span>`).join("")}<button type="button" class="btn btn-light btn-sm" onclick="focusQuestion(${idx})">문제 수정</button></div>
       ${!imageQuestion(q)?`<div class="answer-question">${escapeHtml(questionContent(q))}</div>`:""}
       ${questionImagesHtml(q,idx)}
-      ${questionReviewReasons(q).length?`<div style="color:var(--red);font-size:0.85rem;">${questionReviewReasons(q).map(escapeHtml).join(" · ")}</div>`:""}
+      ${questionReviewReasons(q).length?`<div style="color:var(--red);font-size:.95rem;">${questionReviewReasons(q).map(escapeHtml).join(" · ")}</div>`:""}
       <div class="answer-controls"><button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder(${idx})">원본에서 문제 영역 다시 선택</button>${questionRegionHistory.get(q)?.length?`<button type="button" class="btn btn-light btn-sm" onclick="undoSourceQuestionRegions(${idx})">영역 교체 되돌리기</button>`:""}</div>
       <div class="answer-controls">${group.map(qi=>questionNumberInput(currentExam.questions[qi],qi)).join("")}<strong>정답 지정</strong>${q.type==="choice"?`<label><input type="checkbox" id="answer-multi-compact-${idx}" ${q.multi?"checked":""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수 정답</label>`:""}</div>
       <div class="answer-controls" id="answer-inputs-${idx}">${compactAnswerInputs(q,idx)}</div>${gradingSettingsHtml(q,idx)}`;
@@ -3692,17 +3757,17 @@ function responseEditorHtml(q, idx) {
       : (item.choices || []).map((c)=>[c,c]);
     const answer = options.length ? answerCheckboxesHtml(q,idx,ri,"editor")
       : `<input value="${escapeHtml(values[ri] || "")}" placeholder="이 칸의 정답 (다른 표현은 |로 구분)" onchange="setResponseAnswer(${idx},${ri},this.value)" style="flex:1;min-width:180px;" />`;
-    return `<fieldset class="response-edit-row"><legend>답칸 ${ri+1}</legend><label>답칸 이름 <input value="${escapeHtml(item.label)}" onchange="currentExam.questions[${idx}].response_items[${ri}].label=this.value" style="width:105px;" /></label>${q.type==="blanks"?`<label>입력 방식 <select aria-label="소문항 유형" onchange="setResponseItemType(${idx},${ri},this.value)">${[["short","주관식 · 직접 입력"],["choice","객관식"],["ox","OX / T·F"]].map(([v,t])=>`<option value="${v}" ${((item.type==="sentence"?"short":item.type) || (item.choices?.length?"choice":"short"))===v?"selected":""}>${t}</option>`).join("")}</select></label>`:""}<strong style="display:block;font-size:.84rem;margin:8px 0;">${item.type==="sentence"?"참고 답안 (선택)":"정답"}</strong>${answer}${q.type==="blanks" && !options.length?`<label class="teacher-review-toggle"><input type="checkbox" ${item.type==="sentence"?"checked":""} onchange="setTeacherReview(${idx},this.checked,${ri})" /> 이 답칸은 교사 확인 후 채점</label>`:""}${q.type === "blanks" ? `${options.length?`<label>선택지 내용 <input value="${escapeHtml((item.choices || []).join(" | "))}" placeholder="보기 1 | 보기 2" onchange="setBlankOptions(${idx},${ri},this.value)" style="width:100%;" /></label>`:""}<label>꼬리문제 내용 <textarea rows="2" placeholder="텍스트 문항에서 학생에게 보여줄 내용" onchange="currentExam.questions[${idx}].response_items[${ri}].text=this.value" style="width:100%;">${escapeHtml(item.text || "")}</textarea></label>` : ""}</fieldset>`;
+    return `<fieldset class="response-edit-row"><legend>답칸 ${ri+1}</legend><label>답칸 이름 <input value="${escapeHtml(item.label)}" onchange="currentExam.questions[${idx}].response_items[${ri}].label=this.value" style="width:105px;" /></label>${q.type==="blanks"?`<label>입력 방식 <select aria-label="소문항 유형" onchange="setResponseItemType(${idx},${ri},this.value)">${[["short","주관식 · 직접 입력"],["choice","객관식"],["ox","OX / T·F"]].map(([v,t])=>`<option value="${v}" ${((item.type==="sentence"?"short":item.type) || (item.choices?.length?"choice":"short"))===v?"selected":""}>${t}</option>`).join("")}</select></label>`:""}<strong style="display:block;font-size:.95rem;margin:8px 0;">${item.type==="sentence"?"참고 답안 (선택)":"정답"}</strong>${answer}${q.type==="blanks" && !options.length?`<label class="teacher-review-toggle"><input type="checkbox" ${item.type==="sentence"?"checked":""} onchange="setTeacherReview(${idx},this.checked,${ri})" /> 이 답칸은 교사 확인 후 채점</label>`:""}${q.type === "blanks" ? `${options.length?`<label>선택지 내용 <input value="${escapeHtml((item.choices || []).join(" | "))}" placeholder="보기 1 | 보기 2" onchange="setBlankOptions(${idx},${ri},this.value)" style="width:100%;" /></label>`:""}<label>꼬리문제 내용 <textarea rows="2" placeholder="텍스트 문항에서 학생에게 보여줄 내용" onchange="currentExam.questions[${idx}].response_items[${ri}].text=this.value" style="width:100%;">${escapeHtml(item.text || "")}</textarea></label>` : ""}</fieldset>`;
   }).join("");
   return `<div style="padding:12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;margin:10px 0;"><strong>답칸과 정답</strong>
     ${q.type === "ox" ? `<select aria-label="판단 기호" onchange="setJudgmentMode(${idx},this.value)" style="margin-left:8px;"><option value="ox" ${q.choices[0]==="O"?"selected":""}>○ / ×</option><option value="tf" ${q.choices[0]==="T"?"selected":""}>T / F</option><option value="yesno" ${q.choices[0]==="Yes"?"selected":""}>Yes / No</option><option value="tick" ${q.choices[0]==="\u2713"?"selected":""}>\u2713 / \u2717</option></select>` : ""}
     ${q.type==="matching"?matchingStagesEditorHtml(q,idx):""}
     ${rows}<button type="button" class="btn btn-light btn-sm" onclick="addResponseItem(${idx})">+ 답칸 추가</button> <button type="button" class="btn btn-light btn-sm" onclick="removeResponseItem(${idx})">- 마지막 답칸 삭제</button>
-    ${q.response_items.length>1 ? `<label style="display:block;font-size:0.82rem;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (문항 배점을 답칸 수로 나누어 채점)</label>` : ""}</div>`;
+    ${q.response_items.length>1 ? `<label style="display:block;font-size:.95rem;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (문항 배점을 답칸 수로 나누어 채점)</label>` : ""}</div>`;
 }
 function matchingStagesEditorHtml(q,idx) {
   const count=q.response_items.length;
-  return `<div style="padding:12px;background:#f1f5f9;border-radius:10px;margin:10px 0;"><label>연결 단수 <input type="number" min="1" max="30" step="1" aria-label="연결 단수" value="${count}" onchange="setMatchingStageCount(${idx},this.value)" style="width:70px;" /> 단</label> <button type="button" class="btn btn-light btn-sm" ${count>=30?"disabled":""} onclick="setMatchingStageCount(${idx},${count+1})">+ 다음 단 추가</button> <button type="button" class="btn btn-light btn-sm" ${count<=1?"disabled":""} onclick="setMatchingStageCount(${idx},${count-1})">마지막 단 삭제</button><p style="font-size:.85rem;">2단은 1 → 2 → a, 3단은 1 → 2 → a → ㄱ처럼 이어집니다. 단수를 줄이면 뒤쪽 단의 배치와 정답이 삭제됩니다.</p><details><summary>각 단의 이름·보기 수정</summary>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">${i+1}단 이름 <input aria-label="${i+1}단 이름" value="${escapeHtml(item.label)}" onchange="setMatchingLabel(${idx},${i},this.value)" /> 보기 기호 <input aria-label="${escapeHtml(item.label)} 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'1 | 2 | 3':i===1?'a | b | c':'ㄱ | ㄴ | ㄷ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}</details></div>`;
+  return `<div style="padding:12px;background:#f1f5f9;border-radius:10px;margin:10px 0;"><label>연결 단수 <input type="number" min="1" max="30" step="1" aria-label="연결 단수" value="${count}" onchange="setMatchingStageCount(${idx},this.value)" style="width:70px;" /> 단</label> <button type="button" class="btn btn-light btn-sm" ${count>=30?"disabled":""} onclick="setMatchingStageCount(${idx},${count+1})">+ 다음 단 추가</button> <button type="button" class="btn btn-light btn-sm" ${count<=1?"disabled":""} onclick="setMatchingStageCount(${idx},${count-1})">마지막 단 삭제</button><p style="font-size:.95rem;">2단은 1 → 2 → a, 3단은 1 → 2 → a → ㄱ처럼 이어집니다. 단수를 줄이면 뒤쪽 단의 배치와 정답이 삭제됩니다.</p><details><summary>각 단의 이름·보기 수정</summary>${q.response_items.map((item,i)=>`<label style="display:block;margin:8px 0;">${i+1}단 이름 <input aria-label="${i+1}단 이름" value="${escapeHtml(item.label)}" onchange="setMatchingLabel(${idx},${i},this.value)" /> 보기 기호 <input aria-label="${escapeHtml(item.label)} 보기 기호" value="${escapeHtml(matchingOptions(q,item).choices.map((_,n)=>optionLabel(matchingOptions(q,item),n)).join(' | '))}" placeholder="${i===0?'1 | 2 | 3':i===1?'a | b | c':'ㄱ | ㄴ | ㄷ'}" onchange="setMatchingStageOptions(${idx},${i},this.value)" style="width:100%;" /></label>`).join("")}</details></div>`;
 }
 function setMatchingLabel(idx,row,value) {
   const label=String(value).trim();if(!label)return;
@@ -3808,7 +3873,7 @@ function suggestSentenceQuestions(exam) {
 function sentenceModeHtml(q,idx) {
   if(!hasTextResponses(q))return "";
   const checked=q.type==="sentence" || q.response_items?.some((item)=>item.type==="sentence");
-  return `<label class="teacher-review-toggle"><input type="checkbox" ${checked?"checked":""} onchange="setTeacherReview(${idx},this.checked)" /> 교사 확인 후 채점</label><div class="question-edit-help">기본은 입력한 정답으로 자동 채점합니다. 체크하면 자동 채점을 보류하고 교사가 점수를 확정합니다.</div>`;
+  return `<label class="teacher-review-toggle"><input type="checkbox" ${checked?"checked":""} onchange="setTeacherReview(${idx},this.checked)" /> 교사 확인 후 채점</label><div class="question-edit-help">체크하면 교사가 직접 점수를 입력합니다.</div>`;
 }
 function setTeacherReview(idx,checked,row=null) {
   const q=currentExam.questions[idx];if(!q || !hasTextResponses(q))return;
@@ -3842,7 +3907,7 @@ function applyTextGradingAll(idx) {
 }
 function gradingSettingsHtml(q,idx) {
   if(!hasTextResponses(q))return "";
-  if(q.type==="sentence" || q.response_items?.some((item)=>item.type==="sentence"))return `${sentenceModeHtml(q,idx)}<div class="question-edit-help" style="padding:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;">교사 확인을 선택해 이 문항의 채점을 보류합니다. 참고 답안은 선택 사항입니다. 꼬리문제 하나라도 교사 확인으로 설정하면 문항 전체를 검토합니다. 제출 후 영어 문법·철자 확인 항목을 참고해 교사가 점수를 확정하세요.</div>`;
+  if(q.type==="sentence" || q.response_items?.some((item)=>item.type==="sentence"))return `${sentenceModeHtml(q,idx)}<div class="question-edit-help" style="padding:10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;">제출 후 교사가 점수를 입력합니다.</div>`;
   const p=textGradingDefaults(q);q.text_grading={...p};
   return `${sentenceModeHtml(q,idx)}<details style="margin-top:14px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#f8fafc;"><summary style="cursor:pointer;font-weight:700;">주관식 채점 설정</summary>
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin:12px 0;">
@@ -3853,7 +3918,7 @@ function gradingSettingsHtml(q,idx) {
       <label>허용 철자 오류 <select onchange="setTextGrading(${idx},'max_typos',this.value)"><option value="1" ${p.max_typos!==2?"selected":""}>1글자</option><option value="2" ${p.max_typos===2?"selected":""}>2글자</option></select></label>
       <label>철자 오류 시 배점의 <input type="number" min="0" max="100" step="1" value="${p.typo_credit}" onchange="setTextGrading(${idx},'typo_credit',this.value)" style="width:65px;" /> % 인정</label>
     </div>
-    <div style="font-size:0.82rem;color:var(--muted);line-height:1.7;margin-top:8px;">정확히 일치하면 문항 배점 전부를 줍니다. 앞뒤 공백은 항상 제외하고, 문장 안 띄어쓰기·대소문자는 체크한 항목만 보정합니다. 철자 오류는 정답의 4글자 이상 단어에서 글자 추가·누락·교체·인접 글자 뒤바뀜을 비교하며, 숫자·기호·짧은 단어·단어 순서 변경은 자동 보정하지 않습니다. 학생의 원래 답안은 그대로 보관합니다.</div>
+    <div style="font-size:.95rem;color:var(--muted);line-height:1.7;margin-top:8px;">선택한 항목만 보정하여 채점합니다.</div>
     <button type="button" class="btn btn-light btn-sm" style="margin-top:8px;" onclick="applyTextGradingAll(${idx})">이 기준을 모든 주관식에 적용</button>
     ${q.type==="blanks"?`<label style="display:block;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (해제하면 가장 낮은 답칸 인정 비율 적용)</label>`:""}
   </details>`;
@@ -3893,7 +3958,7 @@ function setPreviewAnswer(idx,value,row=null) {
 }
 function updatePreviewAnswerSummary() {
   const el=document.getElementById("pvAnswerSummary");if(!el || !currentExam)return;
-  const state=examReadiness(currentExam);el.textContent=`교사용 정답 입력 · ${state.answered}/${state.total}문항 완료 · 입력한 내용은 시험지 초안의 정답으로 반영됩니다.`;
+  const state=examReadiness(currentExam);el.textContent=`정답 ${state.answered} / ${state.total} 입력 완료`;
 }
 function questionTypeOptionsHtml(q,idx) {
   return `<div class="question-type-grid" role="group" aria-label="문제 유형">${[["choice","객관식","보기 중 정답 선택"],["short","주관식","단어·수·문장을 직접 입력"],["ox","OX / T·F","참·거짓 판단"],["matching","연결·짝짓기","각 항목에 맞는 보기 선택"],["blanks","여러 답칸·꼬리문제","한 문제에 여러 답을 입력"]].map(([type,label,help])=>`<label class="question-type-option"><input type="radio" name="question-type-${idx}" value="${type}" ${(q.type==="sentence"?"short":q.type)===type?"checked":""} onchange="changeQType(${idx},this.value)" /><span><strong>${label}</strong><small>${help}</small></span></label>`).join("")}</div>`;
@@ -3917,9 +3982,9 @@ function renderEditorQuestions() {
     const structured = isStructuredQuestion(q);
     const choiceBtns = isChoice
       ? answerCheckboxesHtml(q,idx,null,"editor")
-      : structured ? `<span style="font-size:0.82rem;">아래에서 각 답칸의 정답을 입력하세요.</span>` : `<input type="text" value="${escapeHtml(q.answer || "")}" placeholder="정확한 정답 (다른 인정 답안은 |로 구분)" onchange="setQAnswer(${idx}, this.value)" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:7px;" />`;
+      : structured ? `<span style="font-size:.95rem;">아래에서 각 답칸의 정답을 입력하세요.</span>` : `<input type="text" value="${escapeHtml(q.answer || "")}" placeholder="정확한 정답 (다른 인정 답안은 |로 구분)" onchange="setQAnswer(${idx}, this.value)" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:7px;" />`;
     const multiToggle = isChoice
-      ? `<label style="font-size:0.8rem;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+      ? `<label style="font-size:.95rem;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
            <input type="checkbox" id="answer-multi-editor-${idx}" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked)" /> 복수정답
          </label>`
       : "";
@@ -3941,8 +4006,8 @@ function renderEditorQuestions() {
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;">
         <label class="btn btn-light btn-sm" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;">🖼️ 그림 파일 추가<input aria-label="${q.num}번 문제에 그림 파일 추가" type="file" accept="image/*" multiple style="display:none;" onchange="addImagesFromFiles(${idx}, this)" /></label>
         <button type="button" class="btn btn-light btn-sm" onclick="pasteImageFromClipboard(${idx})">📋 클립보드 붙여넣기</button>
-        <input aria-label="${q.num}번 문제에 그림 붙여넣기" type="text" readonly placeholder="여기를 클릭하고 Ctrl+V로 그림 붙여넣기" onpaste="handleImagePaste(${idx}, event)" style="flex:1;min-width:210px;padding:5px 9px;font-size:0.8rem;border:1px dashed var(--border);border-radius:7px;background:#f8fafc;color:var(--muted);cursor:text;" />
-      </div><p class="question-edit-help">그림을 Ctrl+C로 복사하거나 화면을 캡처한 뒤 위 칸에서 Ctrl+V를 누르세요. 추가한 그림은 이 문제의 기존 그림 아래에 표시됩니다.</p>`;
+        <input aria-label="${q.num}번 문제에 그림 붙여넣기" type="text" readonly placeholder="여기를 클릭하고 Ctrl+V로 그림 붙여넣기" onpaste="handleImagePaste(${idx}, event)" style="flex:1;min-width:210px;padding:5px 9px;font-size:.95rem;border:1px dashed var(--border);border-radius:7px;background:#f8fafc;color:var(--muted);cursor:text;" />
+      </div><p class="question-edit-help">그림 복사 후 Ctrl+V로 붙여넣으세요.</p>`;
 
     card.innerHTML = `
       ${focusedQuestionNum!==null?`<button type="button" class="btn btn-light btn-sm" style="margin-bottom:10px;" onclick="setEditorView('answers')">← 정답표로 돌아가기</button>`:""}
@@ -3950,11 +4015,10 @@ function renderEditorQuestions() {
       <div style="margin:10px 0;">${questionNumberInput(q,idx)}</div>
       <div class="question-edit-layout">
       <section class="question-edit-panel"><h3>1. 문제 내용·이미지</h3>
-      <p class="question-edit-help">${q.content_mode==="image"?"학생에게 보이는 원본 문제입니다. 자르기·삭제·영역 다시 선택으로 내용을 바꿀 수 있습니다.":"질문과 지문을 아래에 입력하고 필요한 그림을 추가하세요."}</p>
       ${q.image_review_reason?`<div style="color:var(--red);margin:8px 0;">${escapeHtml(q.image_review_reason)} <button type="button" class="btn btn-light btn-sm" onclick="delete currentExam.questions[${idx}].image_review_reason;renderEditorQuestions()">이미지 확인 완료</button></div>`:""}
       ${q.recognition_review_reason?`<div style="color:var(--red);margin:8px 0;">${escapeHtml(q.recognition_review_reason)} <button type="button" class="btn btn-light btn-sm" onclick="delete currentExam.questions[${idx}].recognition_review_reason;renderEditorQuestions()">유형·답칸 확인 완료</button></div>`:""}
-      ${q.content_mode==="image"?"<details><summary>인식한 텍스트 확인 (선택)</summary>":""}
-      <div class="field"><label>${q.content_mode==="image"?"분석용 텍스트 (학생에게 표시되지 않음)":"문제 내용 (질문·지문·보기 설명)"}</label><textarea rows="6" placeholder="질문, 지문, 보기 설명을 순서대로 적으세요." onchange="currentExam.questions[${idx}].prompt=this.value;updateReviewSummary()">${escapeHtml(q.prompt || "")}</textarea></div>
+      ${q.content_mode==="image"?"<details><summary>인식한 글자 보기</summary>":""}
+      <div class="field"><label>${q.content_mode==="image"?"인식한 글자":"문제 내용"}</label><textarea rows="6" placeholder="질문, 지문, 보기 설명을 순서대로 적으세요." onchange="currentExam.questions[${idx}].prompt=this.value;updateReviewSummary()">${escapeHtml(q.prompt || "")}</textarea></div>
       ${q.content_mode==="image"?"</details>":""}
       <div class="question-image-add"><strong>이 문제에 이미지 추가</strong>${imgToolsHtml}</div>
       ${imgsHtml}
@@ -3962,12 +4026,11 @@ function renderEditorQuestions() {
       </section>
       <section class="question-edit-panel"><h3>2. 답안 방식·채점</h3>
       ${questionTypeOptionsHtml(q,idx)}
-      <p class="question-edit-help">학생이 답을 입력하는 방식을 고르세요. 유형을 바꾼 뒤 정답과 답칸을 확인해 주세요.</p>
       <h4>정답과 배점</h4><label style="display:block;margin:10px 0;">이 문제 배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${idx}].points=parseFloat(this.value)||1" style="width:70px;" /> 점</label>
       ${multiToggle}<div class="answer-controls">${choiceBtns}</div>
       ${structured ? responseEditorHtml(q,idx) : ""}
       ${gradingSettingsHtml(q,idx)}
-      ${choicesHtml?`<details style="margin-top:14px;" ${imageQuestion(q)?"":"open"}><summary style="cursor:pointer;">보기 내용·기호 편집</summary><p class="question-edit-help">원본에 인쇄된 보기 순서와 기호에 맞춰 설정하세요.</p>${choicesHtml}</details>`:""}
+      ${choicesHtml?`<details style="margin-top:14px;" ${imageQuestion(q)?"":"open"}><summary style="cursor:pointer;">보기 내용·기호 편집</summary><p class="question-edit-help">원본의 보기 순서에 맞추세요.</p>${choicesHtml}</details>`:""}
       <details style="margin-top:14px;"><summary style="cursor:pointer;">해설 (선택)</summary><div class="field" style="margin-top:8px;margin-bottom:0;"><textarea rows="3" placeholder="해설 입력" onchange="currentExam.questions[${idx}].explain=this.value">${escapeHtml(q.explain || "")}</textarea></div></details>
       </section></div>
       <div style="display:flex;justify-content:space-between;margin-top:16px;gap:8px;"><button type="button" class="btn btn-primary btn-sm" onclick="setEditorView('answers')">수정 완료 · 정답표로</button><button type="button" class="btn btn-red btn-sm" onclick="deleteQuestion(${idx})">이 문항 삭제</button></div>
@@ -4517,7 +4580,7 @@ document.getElementById("saveAndQrBtn").addEventListener("click", async () => {
     return;
   }
   currentExam.entry_pin = pinStr;
-  currentExam.max_away_count = Math.max(0, parseInt(document.getElementById("edMaxAway").value, 10) || 0);
+  currentExam.max_away_count = AWAY_DETECTION_ENABLED ? Math.max(0, parseInt(document.getElementById("edMaxAway").value, 10) || 0) : 0;
   const readiness=examReadiness(currentExam);
   if(readiness.missing.length) {
     setEditorView("answers");editorNotice(`정답 ${readiness.missing.length}개가 비어 있거나 형식이 맞지 않습니다. 남은 정답을 입력하면 QR을 발급할 수 있습니다.`);
@@ -4557,7 +4620,7 @@ document.getElementById("saveAndQrBtn").addEventListener("click", async () => {
   } finally {
     hideLoadingProgress();
     btn.disabled = false;
-    btn.textContent = "☁️ 저장하고 QR 발급";
+    btn.textContent = "저장 · QR 만들기";
   }
 });
 
@@ -4664,17 +4727,17 @@ function renderPreviewModal(examObj) {
   else { pvLogo.style.display = "none"; }
   document.getElementById("pvSaveBtn").style.display = isFromEditor ? "inline-flex" : "none";
 
-  let html = `<div class="pv-card"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:0.85rem;">
-    <div><b>학년</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">예: 6</div></div>
-    <div><b>반</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">예: 1</div></div>
-    <div><b>번호</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">예: 20</div></div>
+  let html = `<div class="pv-card"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:.95rem;">
+    <div><b>학년</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">학년 선택</div></div>
+    <div><b>반</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">반 선택</div></div>
+    <div><b>번호</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">번호 선택</div></div>
   </div></div>`;
   if (mode === "omr_pages" && target.page_images && target.page_images.length) {
     html += `<div class="pv-card">${target.page_images.map((u) => `<img src="${u}" style="width:100%;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;" />`).join("")}</div>`;
   }
   if(isFromEditor)html+=`<div id="pvAnswerSummary" class="pv-card" style="background:#eff6ff;color:var(--navy);"></div>`;
   target.questions.forEach((q,idx) => {
-    html += `<div class="pv-card"><div style="white-space:pre-wrap;line-height:1.75;"><strong style="color:var(--navy);margin-right:6px;">${escapeHtml(q.source_label || q.num)}.</strong>${escapeHtml(imageQuestion(q)?"":questionContent(q))}${q.multi ? ' <span style="color:var(--blue);font-size:0.82rem;">[모두 고르기]</span>' : ''}</div>`;
+    html += `<div class="pv-card"><div style="white-space:pre-wrap;line-height:1.75;"><strong style="color:var(--navy);margin-right:6px;">${escapeHtml(q.source_label || q.num)}.</strong>${escapeHtml(imageQuestion(q)?"":questionContent(q))}${q.multi ? ' <span style="color:var(--blue);font-size:.95rem;">[모두 고르기]</span>' : ''}</div>`;
     if (mode!=="omr_pages" && q.images && q.images.length) html += `<div style="display:${imageQuestion(q)?"block":"flex"};flex-wrap:wrap;gap:8px;margin:8px 0;max-width:760px;">${q.images.map((u) => `<img src="${u}" style="${imageQuestion(q)?"display:block;width:100%;":""}max-width:100%;height:auto;border:1px solid var(--border);border-radius:8px;" />`).join("")}</div>`;
     if(isFromEditor) {
       html+=teacherAnswerInputsHtml(q,idx);
@@ -4686,7 +4749,7 @@ function renderPreviewModal(examObj) {
         : options.length ? `<select disabled><option>선택하세요</option>${options.map((c)=>`<option>${escapeHtml(c)}</option>`).join("")}</select>` : `<input disabled placeholder="답 입력" />`;
       return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;"><strong>${escapeHtml(item.label)}</strong>${input}</div>`;
     }).join("");
-    else if (["short","sentence"].includes(q.type)) html += `<div style="margin-top:8px;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:0.9rem;">단답형 답안 입력란</div>`;
+    else if (["short","sentence"].includes(q.type)) html += `<div style="margin-top:8px;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:.95rem;">단답형 답안 입력란</div>`;
     else if (mode !== "omr_pages") html += q.choices.map((c, ci) => `<div class="pv-choice"><b>${optionLabel(q,ci)}</b> ${escapeHtml(imageQuestion(q)?"":choiceDisplayText(q,ci,c))}</div>`).join("");
     html += `</div>`;
   });
@@ -4763,7 +4826,7 @@ function sentenceReviewHtml(reviews) {
       const draft=sentenceReviewDrafts[`${record.submission_id}:${d.num}`] || {};
       const report=d.proofread || {findings:[],note:"검사 기록이 없습니다."};
       const items=(report.findings || []).map(f=>`<li><strong>${escapeHtml(f.kind==="spelling"?"철자":f.kind==="grammar"?"문법":"표현")}</strong> · ${escapeHtml(f.text)}: ${escapeHtml(f.message)}${f.suggestions?.length?` → 후보: ${f.suggestions.map(escapeHtml).join(", ")}`:""}</li>`).join("");
-      return `<details ${d.pending?"open":""} style="margin:12px 0;border:1px solid var(--border);border-radius:8px;padding:12px;"><summary style="cursor:pointer;font-weight:700;">${escapeHtml(record.student)} · ${escapeHtml(d.num)}번 · ${d.pending?"검토 대기":`${d.earned}/${d.points}점 확정`}</summary><div style="white-space:pre-wrap;background:#f8fafc;padding:10px;margin-top:10px;">${escapeHtml(d.picked || "미응답")}</div><div style="white-space:pre-wrap;margin:8px 0;">참고 답안: ${escapeHtml(d.correct || "미등록")}</div><ul>${items || (report.status==="checked"?"<li>기본 검사에서 확인 항목을 찾지 못했습니다. 정답·문법이 정확하다는 뜻은 아닙니다.</li>":"<li>자동 검사 결과가 없습니다. 아래 안내와 원문을 확인해 주세요.</li>")}</ul><p style="font-size:0.82rem;color:var(--muted);">${escapeHtml(report.note)}</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><label>점수 <input id="review-score-${ri}-${di}" type="number" min="0" max="${d.points}" step="any" value="${escapeHtml(draft.score ?? (d.pending?"":d.earned))}" oninput="setSentenceReviewDraft(${ri},${di},'score',this.value)" placeholder="0~${d.points}" style="width:85px;padding:8px;" /> / ${d.points}</label><input id="review-comment-${ri}-${di}" value="${escapeHtml(draft.comment ?? d.review_comment ?? "")}" oninput="setSentenceReviewDraft(${ri},${di},'comment',this.value)" placeholder="교사 검토 메모 (선택)" style="flex:1;min-width:180px;padding:8px;" /><button type="button" class="btn btn-green btn-sm" onclick="confirmSentenceReview(${ri},${di},this)">${d.pending?"점수 확정":"점수 수정"}</button><span id="review-status-${ri}-${di}" role="status"></span></div></details>`;
+      return `<details ${d.pending?"open":""} style="margin:12px 0;border:1px solid var(--border);border-radius:8px;padding:12px;"><summary style="cursor:pointer;font-weight:700;">${escapeHtml(record.student)} · ${escapeHtml(d.num)}번 · ${d.pending?"검토 대기":`${d.earned}/${d.points}점 확정`}</summary><div style="white-space:pre-wrap;background:#f8fafc;padding:10px;margin-top:10px;">${escapeHtml(d.picked || "미응답")}</div><div style="white-space:pre-wrap;margin:8px 0;">참고 답안: ${escapeHtml(d.correct || "미등록")}</div><ul>${items || (report.status==="checked"?"<li>기본 검사에서 확인 항목을 찾지 못했습니다. 정답·문법이 정확하다는 뜻은 아닙니다.</li>":"<li>자동 검사 결과가 없습니다. 아래 안내와 원문을 확인해 주세요.</li>")}</ul><p style="font-size:.95rem;color:var(--muted);">${escapeHtml(report.note)}</p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><label>점수 <input id="review-score-${ri}-${di}" type="number" min="0" max="${d.points}" step="any" value="${escapeHtml(draft.score ?? (d.pending?"":d.earned))}" oninput="setSentenceReviewDraft(${ri},${di},'score',this.value)" placeholder="0~${d.points}" style="width:85px;padding:8px;" /> / ${d.points}</label><input id="review-comment-${ri}-${di}" value="${escapeHtml(draft.comment ?? d.review_comment ?? "")}" oninput="setSentenceReviewDraft(${ri},${di},'comment',this.value)" placeholder="교사 검토 메모 (선택)" style="flex:1;min-width:180px;padding:8px;" /><button type="button" class="btn btn-green btn-sm" onclick="confirmSentenceReview(${ri},${di},this)">${d.pending?"점수 확정":"점수 수정"}</button><span id="review-status-${ri}-${di}" role="status"></span></div></details>`;
     }).join("");
   }).join("")}</section>`;
 }
