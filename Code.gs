@@ -90,9 +90,17 @@ function doGet(e) {
   }
 }
 
-function doPost(e) {
+function acquireScriptLock_(waitMs) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (typeof lock.tryLock === "function") {
+    return lock.tryLock(waitMs) ? lock : null;
+  }
+  lock.waitLock(waitMs);
+  return lock;
+}
+
+function doPost(e) {
+  var lock = null;
   try {
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     var payload = JSON.parse(raw);
@@ -101,12 +109,18 @@ function doPost(e) {
 
     // --- 교사 인증 ---
     if (action === "register") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       return handleRegister_(payload);
     }
     if (action === "login") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       return handleLogin_(payload);
     }
     if (action === "logout") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       deleteSession_(payload.token || "");
       return jsonOut({ ok: true });
     }
@@ -148,15 +162,21 @@ function doPost(e) {
       if (!isAutoSub && (!sGrade || !sClass || !sNum)) {
         return jsonOut({ ok: false, error: "학년, 반, 번호를 모두 입력해 주세요." });
       }
-      if (!isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력" && sClass !== "미입력" && sNum !== "미입력")) {
-        if (hasDuplicateSubmission_(examId, sGrade, sClass, sNum)) {
-          return jsonOut({ ok: false, error: "이미 답안을 제출한 학년·반·번호입니다. (오입력 시 선생님께 삭제를 요청하세요.)" });
-        }
-      }
 
       var gradeRes = gradeSubmission_(examObj, payload.answers || {});
       var submittedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss");
-      appendResultRow_(examObj, payload, gradeRes, submittedAt);
+
+      lock = acquireScriptLock_(25000);
+      if (!lock) {
+        return jsonOut({ ok: false, retryable: true, error: "제출 요청이 몰려 잠시 대기 중입니다. 다시 시도해 주세요." });
+      }
+      var resSheet = findResultSheetByExamId_(examId);
+      if (!isAutoSub || (sGrade && sClass && sNum && sGrade !== "미입력" && sClass !== "미입력" && sNum !== "미입력")) {
+        if (hasDuplicateSubmission_(examId, sGrade, sClass, sNum, resSheet)) {
+          return jsonOut({ ok: false, error: "이미 답안을 제출한 학년·반·번호입니다. (오입력 시 선생님께 삭제를 요청하세요.)" });
+        }
+      }
+      appendResultRow_(examObj, payload, gradeRes, submittedAt, resSheet);
 
       var scoreMode = examObj.score_mode || (examObj.show_score_to_student === false ? "none" : "full");
       var resp = {
@@ -204,12 +224,16 @@ function doPost(e) {
       if (schemaError) return jsonOut({ ok: false, error: schemaError });
       exam.owner_username = user.username;
       exam.owner_name = user.display_name;
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       var saveErr = saveExamToSheet_(exam, user.username);
       if (saveErr) return jsonOut({ ok: false, error: saveErr });
       return jsonOut({ ok: true, exam_id: exam.id });
     }
 
     if (action === "toggle_exam") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       var tExam = loadExamById_(String(payload.id || "").trim());
       if (!tExam || tExam.owner_username !== user.username) {
         return jsonOut({ ok: false, error: "권한이 없거나 시험지를 찾을 수 없습니다." });
@@ -220,6 +244,8 @@ function doPost(e) {
     }
 
     if (action === "delete_exam") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       var dExam = loadExamById_(String(payload.id || "").trim());
       if (!dExam || dExam.owner_username !== user.username) {
         return jsonOut({ ok: false, error: "권한이 없거나 시험지를 찾을 수 없습니다." });
@@ -229,6 +255,8 @@ function doPost(e) {
     }
 
     if (action === "review_score") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
       var reviewExam = loadExamById_(String(payload.id || "").trim());
       if (!reviewExam || reviewExam.owner_username !== user.username) return jsonOut({ ok: false, error: "검토 권한이 없습니다." });
       return jsonOut(confirmSentenceScore_(reviewExam, payload));
@@ -259,7 +287,9 @@ function doPost(e) {
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   } finally {
-    lock.releaseLock();
+    if (lock) {
+      try { lock.releaseLock(); } catch (ignore) {}
+    }
   }
 }
 
@@ -401,6 +431,72 @@ function findJsonStartCol_(row) {
   return -1;
 }
 
+var EXAM_CACHE_CHUNK_SIZE = 80000;
+var EXAM_CACHE_TTL_SEC = 600;
+var EXAM_CACHE_MAX_CHUNKS = 20;
+
+function scriptCache_() {
+  try {
+    if (typeof CacheService !== "undefined" && CacheService && typeof CacheService.getScriptCache === "function") {
+      return CacheService.getScriptCache();
+    }
+  } catch (ignore) {}
+  return null;
+}
+
+function examCacheKey_(examId, suffix) {
+  return "exam_v1_" + String(examId || "") + "_" + suffix;
+}
+
+function readExamCache_(examId) {
+  var cache = scriptCache_();
+  if (!cache || !examId) return null;
+  try {
+    var countStr = cache.get(examCacheKey_(examId, "meta"));
+    var count = Number(countStr || 0);
+    if (!count || count < 1 || count > EXAM_CACHE_MAX_CHUNKS) return null;
+    var keys = [];
+    for (var i = 0; i < count; i++) keys.push(examCacheKey_(examId, "c" + i));
+    var values = cache.getAll(keys);
+    var raw = "";
+    for (var j = 0; j < keys.length; j++) {
+      if (values[keys[j]] == null) return null;
+      raw += values[keys[j]];
+    }
+    return JSON.parse(raw);
+  } catch (ignore) {
+    return null;
+  }
+}
+
+function writeExamCache_(examId, jsonStr) {
+  var cache = scriptCache_();
+  if (!cache || !examId || !jsonStr) return;
+  try {
+    if (jsonStr.length > EXAM_CACHE_CHUNK_SIZE * EXAM_CACHE_MAX_CHUNKS) return;
+    var map = {};
+    var count = 0;
+    for (var i = 0; i < jsonStr.length; i += EXAM_CACHE_CHUNK_SIZE) {
+      map[examCacheKey_(examId, "c" + count)] = jsonStr.substring(i, i + EXAM_CACHE_CHUNK_SIZE);
+      count++;
+    }
+    map[examCacheKey_(examId, "meta")] = String(count);
+    cache.putAll(map, EXAM_CACHE_TTL_SEC);
+  } catch (ignore) {}
+}
+
+function invalidateExamCache_(examId) {
+  var cache = scriptCache_();
+  if (!cache || !examId) return;
+  try {
+    var metaKey = examCacheKey_(examId, "meta");
+    var count = Math.min(EXAM_CACHE_MAX_CHUNKS, Math.max(0, Number(cache.get(metaKey) || 0)));
+    var keys = [metaKey];
+    for (var i = 0; i < count; i++) keys.push(examCacheKey_(examId, "c" + i));
+    cache.removeAll(keys);
+  } catch (ignore) {}
+}
+
 function saveExamToSheet_(exam, expectedOwner) {
   var sh = getOrCreateSheet_("Exams");
   var headers = ["exam_id", "owner_username", "owner_name", "title", "updated_at", "chunk_1"];
@@ -455,23 +551,33 @@ function saveExamToSheet_(exam, expectedOwner) {
     }
   }
   sh.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+  invalidateExamCache_(exam.id);
   return null;
 }
 
 function loadExamById_(examId) {
+  if (!examId) return null;
+  var cached = readExamCache_(examId);
+  if (cached) return cached;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName("Exams");
   if (!sh) return null;
-  var data = sh.getDataRange().getValues();
-  for (var r = 1; r < data.length; r++) {
-    if (String(data[r][0]) === String(examId)) {
-      var chunkStart = findJsonStartCol_(data[r]);
+  var lastRow = sh.getLastRow();
+  if (lastRow <= 1) return null;
+  var ids = sh.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var r = 0; r < ids.length; r++) {
+    if (String(ids[r][0]) === String(examId)) {
+      var lastCol = Math.max(1, sh.getLastColumn());
+      var row = sh.getRange(r + 2, 1, 1, lastCol).getValues()[0];
+      var chunkStart = findJsonStartCol_(row);
       if (chunkStart === -1) return null;
       var raw = "";
-      for (var c = chunkStart; c < data[r].length; c++) {
-        if (data[r][c]) raw += String(data[r][c]);
+      for (var c = chunkStart; c < row.length; c++) {
+        if (row[c]) raw += String(row[c]);
       }
-      return JSON.parse(raw);
+      var parsed = JSON.parse(raw);
+      writeExamCache_(examId, raw);
+      return parsed;
     }
   }
   return null;
@@ -534,10 +640,13 @@ function deleteExamRow_(examId) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName("Exams");
   if (!sh) return;
-  var data = sh.getDataRange().getValues();
-  for (var r = 1; r < data.length; r++) {
-    if (String(data[r][0]) === String(examId)) {
-      sh.deleteRow(r + 1);
+  var lastRow = sh.getLastRow();
+  if (lastRow <= 1) return;
+  var ids = sh.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var r = 0; r < ids.length; r++) {
+    if (String(ids[r][0]) === String(examId)) {
+      sh.deleteRow(r + 2);
+      invalidateExamCache_(examId);
       return;
     }
   }
@@ -817,21 +926,27 @@ function proofreadSentence_(raw, reference) {
   return { status: "checked", findings: findings, note: "영어 기본 규칙과 참고 답안 기반 검사입니다. 검출된 항목은 오류 확정이 아니며, 항목이 없어도 문법·의미가 정확하다는 뜻은 아닙니다." };
 }
 
-function hasDuplicateSubmission_(examId, grade, classNum, studentNum) {
+function hasDuplicateSubmission_(examId, grade, classNum, studentNum, sheetOpt) {
   if (!grade || !classNum || !studentNum) return false;
-  var sh = findResultSheetByExamId_(examId);
-  if (!sh || sh.getLastRow() <= 1) return false;
-  var vals = sh.getDataRange().getValues();
-  var hdr = vals[0];
+  var sh = sheetOpt || findResultSheetByExamId_(examId);
+  if (!sh) return false;
+  var lastRow = sh.getLastRow();
+  if (lastRow <= 1) return false;
+  var lastCol = Math.max(1, sh.getLastColumn());
+  var hdr = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   var gIdx = hdr.indexOf("학년");
   var cIdx = hdr.indexOf("반");
   var nIdx = hdr.indexOf("번호");
   if (gIdx < 0 || cIdx < 0 || nIdx < 0) return false;
-  for (var r = 1; r < vals.length; r++) {
+  var minCol = Math.min(gIdx, cIdx, nIdx);
+  var maxCol = Math.max(gIdx, cIdx, nIdx);
+  var rows = sh.getRange(2, minCol + 1, lastRow - 1, maxCol - minCol + 1).getValues();
+  var gOff = gIdx - minCol, cOff = cIdx - minCol, nOff = nIdx - minCol;
+  for (var r = 0; r < rows.length; r++) {
     if (
-      String(vals[r][gIdx]).trim() === grade &&
-      String(vals[r][cIdx]).trim() === classNum &&
-      String(vals[r][nIdx]).trim() === studentNum
+      String(rows[r][gOff]).trim() === grade &&
+      String(rows[r][cOff]).trim() === classNum &&
+      String(rows[r][nOff]).trim() === studentNum
     ) {
       return true;
     }
@@ -847,8 +962,8 @@ function formatDurationText_(secInput) {
   return m > 0 ? (m + "분 " + s + "초") : (s + "초");
 }
 
-function appendResultRow_(exam, payload, gradeRes, submittedAt) {
-  var existing = findResultSheetByExamId_(exam.id);
+function appendResultRow_(exam, payload, gradeRes, submittedAt, sheetOpt) {
+  var existing = sheetOpt || findResultSheetByExamId_(exam.id);
   var sh;
   if (existing) {
     sh = existing;
@@ -875,7 +990,7 @@ function appendResultRow_(exam, payload, gradeRes, submittedAt) {
 
   var headers;
   if (sh.getLastRow() === 0) {
-    headers = ["제출시각", "학년", "반", "번호", "풀이시간", "화면이탈", "득점", "만점", "100점환산"];
+    headers = ["제출시각", "학년", "반", "번호", "풀이시간", "화면이탈", "득점", "만점", "100점환산", "채점상태"];
     for (var i = 0; i < qs.length; i++) headers.push(qs[i].num + "번");
     sh.appendRow(headers);
     sh.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#1E3A5F").setFontColor("#FFFFFF");
@@ -883,14 +998,7 @@ function appendResultRow_(exam, payload, gradeRes, submittedAt) {
   } else {
     var lastCol = Math.max(1, sh.getLastColumn());
     headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h); });
-    var extraCols = ["풀이시간", "화면이탈"];
-    for (var ec = 0; ec < extraCols.length; ec++) {
-      if (headers.indexOf(extraCols[ec]) === -1) {
-        var newColNum = headers.length + 1;
-        sh.getRange(1, newColNum).setValue(extraCols[ec]).setFontWeight("bold").setBackground("#1E3A5F").setFontColor("#FFFFFF");
-        headers.push(extraCols[ec]);
-      }
-    }
+    headers = ensureResultColumns_(sh, ["풀이시간", "화면이탈", "채점상태"], headers);
   }
 
   var pct = gradeRes.total_possible > 0
@@ -909,10 +1017,9 @@ function appendResultRow_(exam, payload, gradeRes, submittedAt) {
     "100점환산": gradeRes.pending_count ? "" : pct,
     "채점상태": gradeRes.pending_count ? "검토 대기 " + gradeRes.pending_count + "문항" : "채점 완료"
   };
-  headers = ensureResultColumns_(sh, ["채점상태"]);
   if (gradeRes.pending_count) {
     var record = reviewRecordCells_(gradeRes, Utilities.getUuid());
-    headers = ensureResultColumns_(sh, Object.keys(record));
+    headers = ensureResultColumns_(sh, Object.keys(record), headers);
     Object.keys(record).forEach(function (key) { cellByName[key] = record[key]; });
   }
   for (var j = 0; j < gradeRes.details.length; j++) {
@@ -932,12 +1039,15 @@ function resultQuestionCell_(d) {
   return (d.pending ? "보류" : d.is_correct ? "O" : d.earned > 0 ? "△" : "X") + " (" + (d.picked || "미응답") + ")" +
     (!d.pending && d.review_required ? " · " + d.earned + "/" + d.points + "점 (교사 확정)" : d.earned > 0 && !d.is_correct ? " · " + d.earned + "/" + d.points + "점" : "");
 }
-function ensureResultColumns_(sh, names) {
-  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
-  names.forEach(function (name) {
-    if (headers.indexOf(name) >= 0) return;
+function ensureResultColumns_(sh, names, existingHeaders) {
+  var headers = Array.isArray(existingHeaders)
+    ? existingHeaders.slice()
+    : sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  var missing = names.filter(function (name) { return headers.indexOf(name) < 0; });
+  if (!missing.length) return headers;
+  missing.forEach(function (name) {
     if (headers.length + 1 > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length + 1 - sh.getMaxColumns());
-    headers.push(name);sh.getRange(1, headers.length).setValue(name);
+    headers.push(name); sh.getRange(1, headers.length).setValue(name);
   });
   return headers;
 }

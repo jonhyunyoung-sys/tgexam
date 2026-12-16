@@ -1156,6 +1156,54 @@ function initStudentWorkspace() {
   for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,endNoteStroke);
 }
 
+async function fetchJsonWithRetry(url, options = {}, retryConfig = {}) {
+  const maxAttempts = Math.max(1, Number(retryConfig.maxAttempts || 4));
+  const baseDelayMs = Math.max(50, Number(retryConfig.baseDelayMs || 600));
+  const jitterMs = Math.max(0, Number(retryConfig.jitterMs ?? 500));
+  const onRetry = typeof retryConfig.onRetry === "function" ? retryConfig.onRetry : null;
+  let lastError = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    let retryable = false;
+    try {
+      const res = await fetch(url, options);
+      if (res && (res.status === 429 || res.status >= 500)) {
+        retryable = true;
+        lastError = new Error(`HTTP ${res.status}`);
+      } else {
+        let data = null;
+        if (res && typeof res.text === "function") {
+          const text = await res.text();
+          try {
+            data = JSON.parse(text);
+          } catch (parseErr) {
+            retryable = true;
+            lastError = parseErr;
+          }
+        } else if (res && typeof res.json === "function") {
+          data = await res.json();
+        }
+        if (!retryable) {
+          if (data && data.ok === false && data.retryable) {
+            retryable = true;
+            lastError = data;
+          } else {
+            return data;
+          }
+        }
+      }
+    } catch (err) {
+      retryable = true;
+      lastError = err;
+    }
+    if (!retryable || attempt >= maxAttempts - 1) break;
+    if (onRetry) onRetry(attempt + 2, maxAttempts);
+    const delay = baseDelayMs * Math.pow(2, attempt) + (jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  if (lastError && typeof lastError === "object" && "ok" in lastError) return lastError;
+  throw lastError || new Error("네트워크 오류가 발생했습니다.");
+}
+
 function startExamSession() {
   const root = document.getElementById("mainRoot");
   if((EXAM.questions || []).some((q)=>isStructuredQuestion(q) && !q.response_items?.length)) {
@@ -1242,8 +1290,11 @@ function startExamTimer() {
       autoSubmitTriggered = true;
       clearInterval(timerInterval);
       timerInterval = null;
-      showInlineNotice("⏱ 시험 제한 시간이 종료되어 답안을 자동 제출합니다.");
-      submitExam(true);
+      const spreadMs = Math.floor(Math.random() * 3500);
+      showInlineNotice("⏱ 시험 제한 시간이 종료되어 답안을 자동 제출합니다. (동시 접속 분산을 위해 잠시 후 자동 전송됩니다)");
+      setTimeout(() => {
+        if (!examSubmitted) submitExam(true);
+      }, spreadMs);
     }
   };
   tick();
@@ -1292,10 +1343,14 @@ async function init() {
 
   try {
     const url = `${API_URL}${API_URL.includes("?") ? "&" : "?"}action=get_exam&id=${encodeURIComponent(EXAM_ID)}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if (!data.ok || !data.exam) {
-      root.innerHTML = `<div class="card" style="text-align:center;padding:40px 20px;color:var(--red);font-weight:700;">${escapeHtml(data.error || "시험지를 찾을 수 없습니다.")}</div>`;
+    const loadingEl = document.getElementById("loadingBox");
+    const data = await fetchJsonWithRetry(url, {}, {
+      onRetry: (attempt, total) => {
+        if (loadingEl) loadingEl.textContent = `접속이 몰려 시험지를 다시 불러오는 중입니다... (${attempt}/${total})`;
+      }
+    });
+    if (!data || !data.ok || !data.exam) {
+      root.innerHTML = `<div class="card" style="text-align:center;padding:40px 20px;color:var(--red);font-weight:700;">${escapeHtml((data && data.error) || "시험지를 찾을 수 없습니다.")}</div>`;
       return;
     }
 
@@ -1330,14 +1385,17 @@ async function init() {
         vBtn.textContent = "확인 중...";
         errEl.textContent = "";
         try {
-          const vRes = await fetch(API_URL, {
+          const vData = await fetchJsonWithRetry(API_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({ action: "verify_pin", exam_id: EXAM_ID, pin })
+          }, {
+            onRetry: (attempt, total) => {
+              vBtn.textContent = `접속 대기 중... 재시도 (${attempt}/${total})`;
+            }
           });
-          const vData = await vRes.json();
-          if (!vData.ok || !vData.exam) {
-            errEl.textContent = vData.error || "입장 코드가 올바르지 않습니다.";
+          if (!vData || !vData.ok || !vData.exam) {
+            errEl.textContent = (vData && vData.error) || "입장 코드가 올바르지 않습니다.";
             vBtn.disabled = false;
             vBtn.textContent = "시험 시작하기";
             return;
@@ -1358,7 +1416,10 @@ async function init() {
 
     startExamSession();
   } catch (err) {
-    root.innerHTML = `<div class="card" style="text-align:center;padding:40px 20px;color:var(--red);">시험지를 불러오지 못했습니다. 네트워크 연결 또는 선생님 주소를 확인해 주세요.</div>`;
+    root.innerHTML = `<div class="card" style="text-align:center;padding:40px 20px;color:var(--red);">
+      <div style="font-weight:700;margin-bottom:12px;">시험지를 불러오지 못했습니다. 네트워크 연결 또는 선생님 주소를 확인해 주세요.</div>
+      <button type="button" class="btn-submit" onclick="init()" style="padding:10px 22px;font-size:0.95rem;">다시 불러오기</button>
+    </div>`;
   }
 }
 
@@ -1491,7 +1552,7 @@ async function submitExam(isAuto = false) {
       banner.innerHTML=`<div style="padding:12px;"><strong>체험 제출이 완료되었습니다.</strong><p>${count} / ${EXAM.questions.length}문항에 응답했습니다.</p><p>정답 유무와 관계없이 동작을 확인하는 체험입니다. 점수는 계산하지 않으며 학생 제출 기록·교사용 정답을 변경하지 않습니다. 다시 풀려면 위의 ‘처음부터 다시 풀기’를 누르세요.</p></div>`;
       banner.classList.add("show");window.scrollTo({top:0,behavior:"smooth"});return;
     }
-    const res = await fetch(API_URL, {
+    const data = await fetchJsonWithRetry(API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({
@@ -1507,11 +1568,18 @@ async function submitExam(isAuto = false) {
         auto_submit: Boolean(isAuto),
         answers
       })
+    }, {
+      maxAttempts: 4,
+      baseDelayMs: 800,
+      jitterMs: 700,
+      onRetry: (attempt, total) => {
+        if (btn) btn.textContent = `제출 대기 중... 재시도 (${attempt}/${total})`;
+      }
     });
-    const data = await res.json();
-    if (!data.ok) {
+    if (!data || !data.ok) {
       ignoreBlurUntil = Date.now() + 500;
-      if (!isAuto) alert(data.error || "제출에 실패했습니다.");
+      if (isAuto) showInlineNotice((data && data.error) || "⏱ 자동 제출이 지연되었습니다. 아래 ‘답안 제출하기’ 버튼을 눌러 제출해 주세요.");
+      else alert((data && data.error) || "제출에 실패했습니다.");
       if (btn) {
         btn.disabled = false;
         btn.textContent = "답안 제출하기";
@@ -1596,7 +1664,8 @@ async function submitExam(isAuto = false) {
     banner.classList.add("show");
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (err) {
-    if (!isAuto) alert("제출 중 네트워크 오류가 발생했습니다. 다시 시도해 주세요.");
+    if (isAuto) showInlineNotice("⏱ 자동 제출 중 일시적인 접속 지연이 발생했습니다. 아래 ‘답안 제출하기’ 버튼을 눌러 제출해 주세요.");
+    else alert("제출 중 네트워크 오류가 발생했습니다. 다시 시도해 주세요.");
     if (btn) {
       btn.disabled = false;
       btn.textContent = "답안 제출하기";
