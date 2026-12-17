@@ -304,6 +304,12 @@
   .ws-slot.is-overlapping { outline:2px solid #dc2626;outline-offset:-1px; }
   .ws-choice-grid-controls { display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;padding:3px 8px;background:#fff;border:1px solid #93c5fd;border-radius:8px;font-size:.82rem; }
   .ws-choice-grid-controls input[type="number"] { width:54px;min-height:30px;padding:2px 5px;font-size:.82rem;border:1px solid var(--border);border-radius:6px; }
+  .ws-stepper { display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;font-size:.8rem;font-weight:700;white-space:nowrap; }
+  .ws-stepper-btn { min-width:24px;min-height:24px!important;padding:0 5px!important;border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:var(--navy);font-weight:800;font-size:.85rem;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center; }
+  .ws-stepper-btn:hover:not(:disabled) { background:#eff6ff;border-color:var(--blue);color:var(--blue); }
+  .ws-stepper-btn:disabled { opacity:.4;cursor:default; }
+  .ws-stepper-val { min-width:24px;text-align:center;font-weight:800;color:var(--navy);padding:0 2px; }
+  .ws-stepper input[type="number"] { width:46px;min-height:24px;padding:1px 3px;font-size:.8rem;text-align:center;border:1px solid var(--border);border-radius:5px; }
   .ws-align-group { display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;padding-left:6px;border-left:1px solid #bfdbfe; }
   .ws-shortcut-hint { font-size:.76rem;color:var(--muted);width:100%;margin-top:2px; }
   .ws-pulse { animation:wsPulse 1s ease; }
@@ -662,7 +668,7 @@
       <button type="button" class="btn btn-light btn-sm" id="answerKeyPreviewBtn" style="display:none;" onclick="showAnswerKeyPreview()">정답지 원본 확인</button>
       <label style="font-size:.95rem;align-self:center;"><input type="checkbox" id="showCompletedAnswers" checked onchange="renderEditorQuestions()" /> 완료한 정답도 보기</label>
       <label style="font-size:.95rem;align-self:center;">유형별 보기 <select id="recognitionFilter" onchange="setRecognitionFilter(this.value)"><option value="">전체 유형</option><option value="choice">선택형</option><option value="judgment">OX·참거짓</option><option value="matching">연결·짝짓기</option><option value="cloze">빈칸 완성</option><option value="summary">요약·표 완성</option><option value="ordering">순서·배열</option><option value="vocabulary">어휘</option><option value="reading">독해</option><option value="phonics">파닉스</option><option value="writing">문장 쓰기</option><option value="subquestions">여러 꼬리문제</option><option value="activity">활동형</option><option value="short_answer">단답</option></select></label>
-      <button type="button" class="btn btn-light btn-sm" id="renumberSeqBtn" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
+      <button type="button" class="btn btn-light btn-sm" id="renumberSeqBtn" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
     </div>
     <details id="importNotes" style="display:none;margin:8px 0;color:var(--muted);"></details>
     <div id="editorNotice" role="alert" style="display:none;padding:10px;color:#92400e;background:#fffbeb;border-radius:8px;margin:8px 0;"></div>
@@ -6520,12 +6526,26 @@ function wsMatchingMetrics(grp) {
   const firstQ = grp?.questions?.[0];
   const targets = firstQ?.overlay?.matching?.targets || [];
   const round2 = (v) => Math.round(v * 100) / 100;
+  const srcXs = (grp?.questions || []).map((m) => m.overlay?.matching?.source?.x).filter(Number.isFinite);
   const srcYs = (grp?.questions || []).map((m) => m.overlay?.matching?.source?.y).filter(Number.isFinite).sort((a, b) => a - b);
   const diffs = [];
   for (let i = 1; i < srcYs.length; i++) diffs.push(srcYs[i] - srcYs[i - 1]);
   const st0Ys = (targets[0] || []).map((pt) => pt?.y).filter(Number.isFinite).sort((a, b) => a - b);
   if (!diffs.length) for (let i = 1; i < st0Ys.length; i++) diffs.push(st0Ys[i] - st0Ys[i - 1]);
   const rowGap = diffs.length ? Math.max(2, Math.min(35, round2(diffs.reduce((s, v) => s + v, 0) / diffs.length))) : 10;
+
+  const avgCol = (arr) => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
+  const colGaps = [];
+  let prevOutX = avgCol(srcXs);
+  for (let st = 0; st < targets.length; st++) {
+    const pts = (targets[st] || []).filter(Boolean);
+    const inX = avgCol(pts.map((p) => p.x).filter(Number.isFinite));
+    if (prevOutX !== null && inX !== null && inX > prevOutX + 0.5) colGaps.push(inX - prevOutX);
+    const outXs = pts.map((p) => Number.isFinite(p.outX) ? p.outX : p.x).filter(Number.isFinite);
+    prevOutX = avgCol(outXs) ?? inX ?? prevOutX;
+  }
+  const colGap = colGaps.length ? Math.max(2, Math.min(45, round2(colGaps.reduce((s, v) => s + v, 0) / colGaps.length))) : 14;
+
   const splitDiffs = [];
   for (let st = 0; st < targets.length - 1; st++) {
     (targets[st] || []).forEach((pt) => {
@@ -6534,21 +6554,83 @@ function wsMatchingMetrics(grp) {
   }
   const hasSplit = splitDiffs.length > 0;
   const splitGap = hasSplit ? Math.max(2, Math.min(45, round2(splitDiffs.reduce((s, v) => s + v, 0) / splitDiffs.length))) : 20;
-  return { rowGap, splitGap, hasSplit };
+  return { colGap, rowGap, splitGap, hasSplit };
+}
+
+function wsSetMatchingColGap(qIdx, gapVal) {
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  let gap = Math.max(2, Math.min(45, round2(Number(gapVal) || 14)));
+  const firstQ = grp.questions[0];
+  const targets = firstQ.overlay?.matching?.targets || [];
+  const stageSplits = targets.map((arr, st) => {
+    if (st >= targets.length - 1) return 0;
+    const pts = (arr || []).filter((pt) => pt && Number.isFinite(pt.x) && Number.isFinite(pt.outX));
+    if (!pts.length) return 0;
+    return Math.max(2, round2(pts.reduce((s, pt) => s + (pt.outX - pt.x), 0) / pts.length));
+  });
+  const totalSplit = stageSplits.reduce((s, v) => s + v, 0);
+  const srcXs = grp.questions.map((m) => m.overlay?.matching?.source?.x).filter(Number.isFinite);
+  let baseX = srcXs.length ? round2(srcXs.reduce((s, v) => s + v, 0) / srcXs.length) : 20;
+  if (targets.length > 0) {
+    let totalSpan = targets.length * gap + totalSplit;
+    if (baseX + totalSpan > 97) {
+      baseX = Math.max(2, round2(97 - totalSpan));
+      if (baseX + totalSpan > 97) {
+        gap = Math.max(2, round2((95 - totalSplit) / targets.length));
+        totalSpan = targets.length * gap + totalSplit;
+        baseX = Math.max(2, round2(97 - totalSpan));
+      }
+    }
+  }
+  grp.questions.forEach((m) => {
+    if (m.overlay?.matching?.source) m.overlay.matching.source.x = baseX;
+  });
+  let cursorX = baseX;
+  targets.forEach((stTargets, st) => {
+    const inX = round2(cursorX + gap);
+    const splitW = stageSplits[st] || 0;
+    (stTargets || []).forEach((pt) => {
+      if (!pt) return;
+      pt.x = inX;
+      if (splitW > 0) {
+        pt.outX = Math.min(97, round2(inX + splitW));
+        if (!Number.isFinite(pt.outY)) pt.outY = pt.y;
+      }
+    });
+    cursorX = splitW > 0 ? round2(inX + splitW) : inX;
+  });
+  firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
+  wsStatusNote = `선 잇기 가로 간격을 ${gap}%로 맞췄습니다.`;
+  renderEditorQuestions();
 }
 
 function wsSetMatchingRowGap(qIdx, gapVal) {
   const grp = wsFindMatchingGroupByQIdx(qIdx);
   if (!grp) return;
   const round2 = (v) => Math.round(v * 100) / 100;
-  const gap = Math.max(2, Math.min(35, round2(Number(gapVal) || 10)));
+  let gap = Math.max(2, Math.min(35, round2(Number(gapVal) || 10)));
+  const firstQ = grp.questions[0];
+  const targets = firstQ.overlay?.matching?.targets || [];
   const srcYs = grp.questions.map((m) => m.overlay?.matching?.source?.y).filter(Number.isFinite);
-  const baseY = srcYs.length ? Math.min(...srcYs) : 22;
+  let baseY = srcYs.length ? Math.min(...srcYs) : 22;
+  const maxRows = Math.max(grp.questions.length, ...targets.map((arr) => (arr || []).length));
+  if (maxRows > 1) {
+    let totalH = (maxRows - 1) * gap;
+    if (baseY + totalH > 96) {
+      baseY = Math.max(4, round2(96 - totalH));
+      if (baseY + totalH > 96) {
+        gap = Math.max(2, round2(92 / (maxRows - 1)));
+        totalH = (maxRows - 1) * gap;
+        baseY = Math.max(4, round2(96 - totalH));
+      }
+    }
+  }
   grp.questions.forEach((m, i) => {
     if (m.overlay?.matching?.source) m.overlay.matching.source.y = Math.min(96, round2(baseY + i * gap));
   });
-  const firstQ = grp.questions[0];
-  (firstQ.overlay?.matching?.targets || []).forEach((stTargets) => {
+  targets.forEach((stTargets) => {
     (stTargets || []).forEach((pt, ti) => {
       if (!pt) return;
       pt.y = Math.min(96, round2(baseY + ti * gap));
@@ -6556,7 +6638,7 @@ function wsSetMatchingRowGap(qIdx, gapVal) {
     });
   });
   firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
-  wsStatusNote = `선 잇기 행 간격을 ${gap}%로 맞췄습니다.`;
+  wsStatusNote = `선 잇기 세로 간격을 ${gap}%로 맞췄습니다.`;
   renderEditorQuestions();
 }
 
@@ -6564,17 +6646,42 @@ function wsSetMatchingSplitGap(qIdx, gapVal) {
   const grp = wsFindMatchingGroupByQIdx(qIdx);
   if (!grp) return;
   const round2 = (v) => Math.round(v * 100) / 100;
-  const gap = Math.max(2, Math.min(45, round2(Number(gapVal) || 20)));
+  let gap = Math.max(2, Math.min(45, round2(Number(gapVal) || 20)));
   const firstQ = grp.questions[0];
   const targets = firstQ.overlay?.matching?.targets || [];
   if (targets.length < 2) return;
-  for (let st = 0; st < targets.length - 1; st++) {
-    (targets[st] || []).forEach((pt) => {
-      if (!pt) return;
-      pt.outX = Math.min(97, round2((pt.x || 40) + gap));
-      pt.outY = pt.y;
-    });
+  const { colGap } = wsMatchingMetrics(grp);
+  const splitStages = Math.max(1, targets.length - 1);
+  const srcXs = grp.questions.map((m) => m.overlay?.matching?.source?.x).filter(Number.isFinite);
+  let baseX = srcXs.length ? round2(srcXs.reduce((s, v) => s + v, 0) / srcXs.length) : 20;
+  let colG = colGap;
+  let totalSpan = targets.length * colG + splitStages * gap;
+  if (baseX + totalSpan > 97) {
+    baseX = Math.max(2, round2(97 - totalSpan));
+    if (baseX + totalSpan > 97) {
+      colG = Math.max(2, round2((95 - splitStages * gap) / targets.length));
+      totalSpan = targets.length * colG + splitStages * gap;
+      if (baseX + totalSpan > 97) gap = Math.max(2, round2((95 - targets.length * colG) / splitStages));
+      baseX = Math.max(2, round2(97 - (targets.length * colG + splitStages * gap)));
+    }
   }
+  grp.questions.forEach((m) => {
+    if (m.overlay?.matching?.source) m.overlay.matching.source.x = baseX;
+  });
+  let cursorX = baseX;
+  targets.forEach((stTargets, st) => {
+    const inX = round2(cursorX + colG);
+    const isInter = st < targets.length - 1;
+    (stTargets || []).forEach((pt) => {
+      if (!pt) return;
+      pt.x = inX;
+      if (isInter) {
+        pt.outX = Math.min(97, round2(inX + gap));
+        pt.outY = pt.y;
+      }
+    });
+    cursorX = isInter ? round2(inX + gap) : inX;
+  });
   firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
   wsStatusNote = `중간 단 입↔출 폭을 ${gap}%로 맞췄습니다.`;
   renderEditorQuestions();
@@ -7528,7 +7635,7 @@ function wsLayoutBarHtml() {
       <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
       <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
@@ -7576,20 +7683,48 @@ function wsLayoutBarHtml() {
     }
   } else if (matchGrp) {
     const firstM = matchGrp.questions[0];
+    const qCnt = matchGrp.questions.length;
     const stCount = Math.max(1, (firstM.response_items || []).length || 1);
-    const targets = firstM.overlay?.matching?.targets || [];
-    const { rowGap, splitGap, hasSplit } = wsMatchingMetrics(matchGrp);
-    const stageDotsInputs = Array.from({ length: stCount }, (_, st) => {
+    const { colGap, rowGap, splitGap, hasSplit } = wsMatchingMetrics(matchGrp);
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const stageDotsSteppers = Array.from({ length: stCount }, (_, st) => {
       const cnt = (firstM.response_items?.[st]?.choices?.length) || (st === 0 ? firstM.choices?.length : 0) || 3;
-      return `<label>${st + 1}단 <input type="number" min="2" max="15" value="${cnt}" onchange="wsSetMatchingStageDotCount(${idx},${st},this.value)" />점</label>`;
+      return `<span class="ws-stepper" title="${st + 1}단 연결 점 개수 조절">${st + 1}단
+        <button type="button" class="ws-stepper-btn" ${cnt <= 2 ? "disabled" : ""} onclick="wsSetMatchingStageDotCount(${idx},${st},${cnt - 1})" aria-label="${st + 1}단 점 줄이기">−</button>
+        <span class="ws-stepper-val">${cnt}점</span>
+        <button type="button" class="ws-stepper-btn" ${cnt >= 15 ? "disabled" : ""} onclick="wsSetMatchingStageDotCount(${idx},${st},${cnt + 1})" aria-label="${st + 1}단 점 늘리기">＋</button>
+      </span>`;
     }).join("");
     choiceMatrixHtml = `<span class="ws-choice-grid-controls">
-      <label>시작(문항) <input type="number" min="1" max="10" value="${matchGrp.questions.length}" onchange="wsSetMatchingSourceCount(${idx},this.value)" />개</label>
-      <label>단수 <input type="number" min="1" max="5" value="${stCount}" onchange="wsSetMatchingStageCountWs(${idx},this.value)" />단</label>
-      ${stageDotsInputs}
+      <span class="ws-stepper" title="시작 문항 수 조절">문항
+        <button type="button" class="ws-stepper-btn" ${qCnt <= 1 ? "disabled" : ""} onclick="wsSetMatchingSourceCount(${idx},${qCnt - 1})" aria-label="문항 수 줄이기">−</button>
+        <span class="ws-stepper-val">${qCnt}</span>
+        <button type="button" class="ws-stepper-btn" ${qCnt >= 10 ? "disabled" : ""} onclick="wsSetMatchingSourceCount(${idx},${qCnt + 1})" aria-label="문항 수 늘리기">＋</button>
+      </span>
+      <span class="ws-stepper" title="연결 단수 조절">단수
+        <button type="button" class="ws-stepper-btn" ${stCount <= 1 ? "disabled" : ""} onclick="wsSetMatchingStageCountWs(${idx},${stCount - 1})" aria-label="단 수 줄이기">−</button>
+        <span class="ws-stepper-val">${stCount}단</span>
+        <button type="button" class="ws-stepper-btn" ${stCount >= 5 ? "disabled" : ""} onclick="wsSetMatchingStageCountWs(${idx},${stCount + 1})" aria-label="단 수 늘리기">＋</button>
+      </span>
+      ${stageDotsSteppers}
       ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ${hasSplit ? "checked" : ""} onchange="wsToggleMatchingSplitDots(${idx},this.checked)" style="width:15px;height:15px;" /> 입·출 분리</label>` : ""}
-      <label title="행 세로 간격(%) 일괄 조절">행간격 <input type="number" min="2" max="35" step="0.5" value="${rowGap}" onchange="wsSetMatchingRowGap(${idx},this.value)" /></label>
-      ${hasSplit ? `<label title="중간 그림 좌우 입↔출 점 거리(%)">입↔출 폭 <input type="number" min="2" max="45" step="0.5" value="${splitGap}" onchange="wsSetMatchingSplitGap(${idx},this.value)" /></label>` : ""}
+      <span class="ws-align-group">
+        <span class="ws-stepper" title="열 사이 가로 간격(%) 일괄 조절">가로간격
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingColGap(${idx},${Math.max(2, r1(colGap - 2))})" aria-label="가로 간격 좁히기">−</button>
+          <input type="number" min="2" max="45" step="0.5" value="${colGap}" onchange="wsSetMatchingColGap(${idx},this.value)" />
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingColGap(${idx},${Math.min(45, r1(colGap + 2))})" aria-label="가로 간격 넓히기">＋</button>
+        </span>
+        <span class="ws-stepper" title="행 사이 세로 간격(%) 일괄 조절">세로간격
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingRowGap(${idx},${Math.max(2, r1(rowGap - 1.5))})" aria-label="세로 간격 좁히기">−</button>
+          <input type="number" min="2" max="35" step="0.5" value="${rowGap}" onchange="wsSetMatchingRowGap(${idx},this.value)" />
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingRowGap(${idx},${Math.min(35, r1(rowGap + 1.5))})" aria-label="세로 간격 넓히기">＋</button>
+        </span>
+        ${hasSplit ? `<span class="ws-stepper" title="중간 그림 좌우 입↔출 거리(%)">입↔출 폭
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingSplitGap(${idx},${Math.max(2, r1(splitGap - 2))})" aria-label="입출 폭 좁히기">−</button>
+          <input type="number" min="2" max="45" step="0.5" value="${splitGap}" onchange="wsSetMatchingSplitGap(${idx},this.value)" />
+          <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingSplitGap(${idx},${Math.min(45, r1(splitGap + 2))})" aria-label="입출 폭 넓히기">＋</button>
+        </span>` : ""}
+      </span>
       <label style="display:inline-flex;align-items:center;gap:3px;" title="체크 시 같은 열의 점들이 함께 이동 · 해제 시 점 개별 이동"><input type="checkbox" ${wsMatchingColumnLock ? "checked" : ""} onchange="wsMatchingColumnLock=this.checked;wsLayoutBarHtml()" style="width:15px;height:15px;" /> 열 묶음 이동</label>
       <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsAlignMatchingRows(${idx})" title="1·2단 점들의 세로 높이를 시작점 행 높이에 맞춤">≡ 행 높이 통일</button>
       <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'horizontal')">↔ 가로정렬</button>
@@ -7625,7 +7760,7 @@ function wsLayoutBarHtml() {
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
     </span>
     ${multiAlignHtml}
-    <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
+    <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
     <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 세부 설정</button>
     <button type="button" class="btn btn-red btn-sm" onclick="wsDeleteSelectedQuestion(${idx})">🗑 문항 삭제</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
@@ -7661,7 +7796,7 @@ function renderWorksheetEditor(list) {
         <strong id="wsZoomLabel" style="font-size:.88rem;min-width:44px;text-align:center;">${worksheetZoom}%</strong>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom+15)">＋</button>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(100)">맞춤</button>
-        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
         ${worksheetSubMode === "answer" ? `<span id="wsAnswerQuickActions" style="display:inline-flex;gap:6px;flex-wrap:wrap;">${wsAnswerQuickActionsHtml()}</span>` : ""}
       </div>
     </div>
