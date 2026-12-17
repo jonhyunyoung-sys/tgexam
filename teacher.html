@@ -300,6 +300,8 @@
   .ws-slot-edit.group-selected { border-style:solid;border-color:#2563eb;background:rgba(37,99,235,.22);z-index:7;box-shadow:0 0 0 2px rgba(37,99,235,.25); }
   .ws-slot-edit.multi-selected { border-style:solid;border-color:#9333ea;background:rgba(147,51,234,.18);z-index:8;box-shadow:0 0 0 2px rgba(147,51,234,.28); }
   .ws-slot-edit.clone-dragging { cursor:copy; }
+  .ws-slot-edit.is-overlapping { border-style:solid!important;border-color:#dc2626!important;background:rgba(220,38,38,.20)!important;box-shadow:0 0 0 2px rgba(220,38,38,.36)!important; }
+  .ws-slot.is-overlapping { outline:2px solid #dc2626;outline-offset:-1px; }
   .ws-choice-grid-controls { display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;padding:3px 8px;background:#fff;border:1px solid #93c5fd;border-radius:8px;font-size:.82rem; }
   .ws-choice-grid-controls input[type="number"] { width:54px;min-height:30px;padding:2px 5px;font-size:.82rem;border:1px solid var(--border);border-radius:6px; }
   .ws-align-group { display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;padding-left:6px;border-left:1px solid #bfdbfe; }
@@ -1378,6 +1380,164 @@ function extractPageOverlayFeatures(canvas, textItems, pageW, pageH) {
   };
 }
 
+const WS_MIN_SLOT_GAP = 0.35;
+
+function wsRectsOverlap(a, b, gap = 0) {
+  return a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+}
+
+function wsFindOverlappingSlots(questions, pageNum = null, eps = 0.05) {
+  const overlapping = new Set();
+  const byPage = new Map();
+  (questions || []).forEach((q, qIdx) => {
+    (q.overlay?.slots || []).forEach((s, slotIdx) => {
+      const p = s.page || 1;
+      if (pageNum != null && p !== pageNum) return;
+      if (!byPage.has(p)) byPage.set(p, []);
+      byPage.get(p).push({ qIdx, slotIdx, s });
+    });
+  });
+  for (const entries of byPage.values()) {
+    for (let i = 0; i < entries.length; i++) {
+      for (let j = i + 1; j < entries.length; j++) {
+        if (wsRectsOverlap(entries[i].s, entries[j].s, -eps)) {
+          overlapping.add(`${entries[i].qIdx}:${entries[i].slotIdx}`);
+          overlapping.add(`${entries[j].qIdx}:${entries[j].slotIdx}`);
+        }
+      }
+    }
+  }
+  return overlapping;
+}
+
+function wsSyncChoiceGridMetaFromSlots(q) {
+  if (!q || q.type !== "choice" || !q.overlay?.choice_grid) return;
+  const slots = (q.overlay.slots || []).slice().sort((a, b) => (a.option ?? 0) - (b.option ?? 0));
+  if (slots.length < 2) return;
+  const g = q.overlay.choice_grid;
+  const cols = Math.max(1, g.cols || 1);
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const hGaps = [];
+  const vGaps = [];
+  for (let i = 0; i < slots.length; i++) {
+    const r = Math.floor(i / cols), c = i % cols;
+    if (c + 1 < cols && i + 1 < slots.length && Math.floor((i + 1) / cols) === r) {
+      hGaps.push(Math.max(0, round2(slots[i + 1].x - (slots[i].x + slots[i].w))));
+    }
+    if (i + cols < slots.length) {
+      vGaps.push(Math.max(0, round2(slots[i + cols].y - (slots[i].y + slots[i].h))));
+    }
+  }
+  if (hGaps.length) g.gapX = Math.max(0, Math.min(40, round2(hGaps.reduce((s, v) => s + v, 0) / hGaps.length)));
+  if (vGaps.length) g.gapY = Math.max(0, Math.min(40, round2(vGaps.reduce((s, v) => s + v, 0) / vGaps.length)));
+}
+
+function wsResolveOverlapsOnQuestions(questions, pageNum = null, minGap = WS_MIN_SLOT_GAP) {
+  if (!Array.isArray(questions) || !questions.length) return 0;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const pages = pageNum != null
+    ? [pageNum]
+    : [...new Set(questions.flatMap((q) => (q.overlay?.slots || []).map((s) => s.page || 1)))];
+  let changed = 0;
+  const touchedChoice = new Set();
+
+  for (const p of pages) {
+    questions.forEach((q, qIdx) => {
+      if (q.type !== "choice" || !q.overlay?.slots || q.overlay.slots.length < 2) return;
+      const pSlots = q.overlay.slots.filter((s) => (s.page || 1) === p);
+      if (pSlots.length < 2) return;
+      let minDx = Infinity, minDy = Infinity;
+      for (let i = 0; i < pSlots.length; i++) {
+        for (let j = i + 1; j < pSlots.length; j++) {
+          const a = pSlots[i], b = pSlots[j];
+          const dx = Math.abs(a.x - b.x);
+          const dy = Math.abs(a.y - b.y);
+          if (dy < Math.max(a.h, b.h) * 0.85 && dx > 0.5) minDx = Math.min(minDx, dx);
+          if (dx < Math.max(a.w, b.w) * 0.85 && dy > 0.5) minDy = Math.min(minDy, dy);
+        }
+      }
+      if (Number.isFinite(minDx)) {
+        const capW = Math.max(1.5, round2(minDx - minGap));
+        if (pSlots.some((s) => s.w > capW + 0.01)) {
+          pSlots.forEach((s) => { s.w = Math.min(s.w, capW); });
+          touchedChoice.add(qIdx);
+          changed++;
+        }
+      }
+      if (Number.isFinite(minDy)) {
+        const capH = Math.max(1.5, round2(minDy - minGap));
+        if (pSlots.some((s) => s.h > capH + 0.01)) {
+          pSlots.forEach((s) => { s.h = Math.min(s.h, capH); });
+          touchedChoice.add(qIdx);
+          changed++;
+        }
+      }
+    });
+
+    const entries = [];
+    questions.forEach((q, qIdx) => {
+      (q.overlay?.slots || []).forEach((s, slotIdx) => {
+        if ((s.page || 1) === p) entries.push({ qIdx, slotIdx, q, s });
+      });
+    });
+    entries.sort((a, b) => (a.s.y - b.s.y) || (a.s.x - b.s.x));
+
+    for (let pass = 0; pass < 14; pass++) {
+      let passMoved = false;
+      for (let i = 0; i < entries.length; i++) {
+        for (let j = i + 1; j < entries.length; j++) {
+          const a = entries[i], b = entries[j];
+          if (!wsRectsOverlap(a.s, b.s, minGap - 0.05)) continue;
+          const penX = Math.min(a.s.x + a.s.w, b.s.x + b.s.w) - Math.max(a.s.x, b.s.x) + minGap;
+          const penY = Math.min(a.s.y + a.s.h, b.s.y + b.s.h) - Math.max(a.s.y, b.s.y) + minGap;
+          const tryAxis = (axis) => {
+            const posKey = axis === "x" ? "x" : "y";
+            const sizeKey = axis === "x" ? "w" : "h";
+            const minSize = axis === "x" ? 1.6 : 1.5;
+            const left = a.s[posKey] <= b.s[posKey] ? a : b;
+            const right = left === a ? b : a;
+            const lPos = left.s[posKey], lEnd = lPos + left.s[sizeKey];
+            const rPos = right.s[posKey], rEnd = rPos + right.s[sizeKey];
+            const mid = (lEnd + rPos) / 2;
+            const newLSize = round2(mid - minGap / 2 - lPos);
+            const newRPos = round2(mid + minGap / 2);
+            const newRSize = round2(rEnd - newRPos);
+            if (newLSize >= minSize && newRSize >= minSize && rPos < lEnd + minGap) {
+              left.s[sizeKey] = newLSize;
+              right.s[posKey] = newRPos;
+              right.s[sizeKey] = newRSize;
+              return true;
+            }
+            const pushedR = round2(lEnd + minGap);
+            if (pushedR + right.s[sizeKey] <= 100) {
+              right.s[posKey] = pushedR;
+              return true;
+            }
+            const pushedL = round2(rPos - minGap - left.s[sizeKey]);
+            if (pushedL >= 0) {
+              left.s[posKey] = pushedL;
+              return true;
+            }
+            return false;
+          };
+          const firstAxis = penX <= penY ? "x" : "y";
+          const secondAxis = firstAxis === "x" ? "y" : "x";
+          if (tryAxis(firstAxis) || tryAxis(secondAxis)) {
+            if (a.q.type === "choice") touchedChoice.add(a.qIdx);
+            if (b.q.type === "choice") touchedChoice.add(b.qIdx);
+            changed++;
+            passMoved = true;
+          }
+        }
+      }
+      if (!passMoved) break;
+    }
+  }
+
+  touchedChoice.forEach((qi) => wsSyncChoiceGridMetaFromSlots(questions[qi]));
+  return changed;
+}
+
 function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDisplayPage, pageDimensions, pageCrops = null) {
   const clamp = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100;
   const circledNum = (ch) => {
@@ -1700,6 +1860,9 @@ function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDis
     }
 
     q.overlay = cleanOverlayLayout({ slots, matching: null });
+  }
+  if (wsFindOverlappingSlots(questions, null, 0.05).size > 0) {
+    wsResolveOverlapsOnQuestions(questions, null, WS_MIN_SLOT_GAP);
   }
   return questions;
 }
@@ -5964,6 +6127,7 @@ let slotSettingsIdx = null;
 let wsMultiSelected = [];
 let wsClipboard = null;
 let wsSnapEnabled = true;
+let wsNoOverlapEnabled = true;
 let wsStatusNote = "";
 const wsColors = ["#2563eb","#c2410c","#15803d","#9333ea","#be123c","#0e7490"];
 
@@ -6406,15 +6570,184 @@ function wsSyncChoiceChoices(q, targetCount) {
   q.answer = kept.join(",");
 }
 
+function wsOtherPageSlots(pageNum, excludeQIdx, excludeSlotSet = null) {
+  const out = [];
+  (currentExam?.questions || []).forEach((oq, qi) => {
+    (oq.overlay?.slots || []).forEach((os, si) => {
+      if ((os.page || 1) !== pageNum) return;
+      if (qi === excludeQIdx && (!excludeSlotSet || excludeSlotSet.has(si))) return;
+      out.push(os);
+    });
+  });
+  return out;
+}
+
+function wsMaxChoiceGroupSize(origSlots, cols, others, targetW, targetH, enforceOthers = true, minGap = WS_MIN_SLOT_GAP) {
+  const round2 = (v) => Math.round(v * 100) / 100;
+  let maxW = Math.min(45, ...origSlots.map((os) => 100 - os.x));
+  let maxH = Math.min(45, ...origSlots.map((os) => 100 - os.y));
+
+  for (let pass = 0; pass < 2; pass++) {
+    const effW = Math.min(targetW, maxW);
+    const effH = Math.min(targetH, maxH);
+    for (let i = 0; i < origSlots.length; i++) {
+      for (let j = 0; j < origSlots.length; j++) {
+        if (i === j) continue;
+        const a = origSlots[i], b = origSlots[j];
+        const sameRow = Math.floor(i / cols) === Math.floor(j / cols);
+        const sameCol = (i % cols) === (j % cols);
+        if (b.x > a.x && (sameRow || (a.y < b.y + effH + minGap && a.y + effH + minGap > b.y))) {
+          maxW = Math.min(maxW, (b.x - a.x) - minGap);
+        }
+        if (b.y > a.y && (sameCol || (a.x < b.x + effW + minGap && a.x + effW + minGap > b.x))) {
+          maxH = Math.min(maxH, (b.y - a.y) - minGap);
+        }
+      }
+    }
+    if (enforceOthers && others.length) {
+      for (const os of origSlots) {
+        for (const ot of others) {
+          if (ot.x >= os.x + 0.1 && os.y < ot.y + ot.h + minGap && os.y + effH + minGap > ot.y) {
+            maxW = Math.min(maxW, (ot.x - os.x) - minGap);
+          }
+          if (ot.y >= os.y + 0.1 && os.x < ot.x + ot.w + minGap && os.x + effW + minGap > ot.x) {
+            maxH = Math.min(maxH, (ot.y - os.y) - minGap);
+          }
+        }
+      }
+    }
+  }
+  return { maxW: Math.max(1.5, round2(maxW)), maxH: Math.max(1.5, round2(maxH)) };
+}
+
+function wsClampSingleSlotResize(slot, targetW, targetH, others, minGap = WS_MIN_SLOT_GAP) {
+  const round2 = (v) => Math.round(v * 100) / 100;
+  let maxW = 100 - slot.x;
+  let maxH = 100 - slot.y;
+  for (let pass = 0; pass < 2; pass++) {
+    const effW = Math.min(targetW, maxW);
+    const effH = Math.min(targetH, maxH);
+    for (const ot of others) {
+      if (ot.x >= slot.x + 0.1 && slot.y < ot.y + ot.h + minGap && slot.y + effH + minGap > ot.y) {
+        maxW = Math.min(maxW, (ot.x - slot.x) - minGap);
+      }
+      if (ot.y >= slot.y + 0.1 && slot.x < ot.x + ot.w + minGap && slot.x + effW + minGap > ot.x) {
+        maxH = Math.min(maxH, (ot.y - slot.y) - minGap);
+      }
+    }
+  }
+  return {
+    w: Math.max(2, round2(Math.min(targetW, Math.max(2, maxW)))),
+    h: Math.max(1.8, round2(Math.min(targetH, Math.max(1.8, maxH)))),
+  };
+}
+
+function wsResolveMoveNoOverlap(origRects, desiredDx, desiredDy, others, lastValidDx = 0, lastValidDy = 0, lockX = false, lockY = false, minGap = WS_MIN_SLOT_GAP) {
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const minX = Math.min(...origRects.map((r) => r.x));
+  const maxR = Math.max(...origRects.map((r) => r.x + r.w));
+  const minY = Math.min(...origRects.map((r) => r.y));
+  const maxB = Math.max(...origRects.map((r) => r.y + r.h));
+  const clampDx = (dx) => lockX ? 0 : round2(Math.max(-minX, Math.min(100 - maxR, dx)));
+  const clampDy = (dy) => lockY ? 0 : round2(Math.max(-minY, Math.min(100 - maxB, dy)));
+  const isClear = (dx, dy) => origRects.every((r) => {
+    const cand = { x: r.x + dx, y: r.y + dy, w: r.w, h: r.h };
+    if (cand.x < -0.01 || cand.y < -0.01 || cand.x + cand.w > 100.01 || cand.y + cand.h > 100.01) return false;
+    return !others.some((ot) => wsRectsOverlap(cand, ot, minGap - 0.02));
+  });
+  const tDx = clampDx(desiredDx), tDy = clampDy(desiredDy);
+  if (isClear(tDx, tDy)) return { dx: tDx, dy: tDy };
+
+  const cands = [
+    { dx: tDx, dy: clampDy(lastValidDy) },
+    { dx: clampDx(lastValidDx), dy: tDy },
+    { dx: clampDx(lastValidDx), dy: clampDy(lastValidDy) },
+  ];
+  for (const r of origRects) {
+    const cand = { x: r.x + tDx, y: r.y + tDy, w: r.w, h: r.h };
+    for (const ot of others) {
+      if (!wsRectsOverlap(cand, ot, minGap)) continue;
+      if (!lockX) {
+        cands.push(
+          { dx: clampDx(ot.x - minGap - r.w - r.x), dy: tDy },
+          { dx: clampDx(ot.x + ot.w + minGap - r.x), dy: tDy }
+        );
+      }
+      if (!lockY) {
+        cands.push(
+          { dx: tDx, dy: clampDy(ot.y - minGap - r.h - r.y) },
+          { dx: tDx, dy: clampDy(ot.y + ot.h + minGap - r.y) }
+        );
+      }
+    }
+  }
+  let best = null, bestDist = Infinity;
+  for (const c of cands) {
+    if (!isClear(c.dx, c.dy)) continue;
+    const dist = Math.hypot(c.dx - tDx, c.dy - tDy);
+    if (dist < bestDist) { bestDist = dist; best = c; }
+  }
+  if (best) return best;
+  if (!isClear(clampDx(lastValidDx), clampDy(lastValidDy))) return { dx: tDx, dy: tDy };
+  return { dx: clampDx(lastValidDx), dy: clampDy(lastValidDy) };
+}
+
+function wsSyncOverlapDom(pageNum = null) {
+  if (typeof document === "undefined" || !currentExam?.questions) return;
+  const overlaps = wsFindOverlappingSlots(currentExam.questions, pageNum, 0.05);
+  currentExam.questions.forEach((q, qIdx) => {
+    (q.overlay?.slots || []).forEach((s, si) => {
+      if (pageNum != null && (s.page || 1) !== pageNum) return;
+      document.getElementById(`ws-slot-${qIdx}-${si}`)?.classList?.toggle("is-overlapping", overlaps.has(`${qIdx}:${si}`));
+    });
+  });
+}
+
+function wsResolveCurrentPageOverlaps(pageNum = null) {
+  if (!currentExam?.questions?.length) return 0;
+  const selQ = Number.isInteger(selectedWsSlot?.qIdx) ? currentExam.questions[selectedWsSlot.qIdx] : null;
+  const targetPage = pageNum || selQ?.overlay?.slots?.[selectedWsSlot?.slotIdx ?? 0]?.page || 1;
+  const changed = wsResolveOverlapsOnQuestions(currentExam.questions, targetPage, WS_MIN_SLOT_GAP);
+  wsStatusNote = changed ? `${targetPage}쪽 겹침 영역을 자동으로 분리했습니다.` : `${targetPage}쪽에 겹치는 영역이 없습니다.`;
+  renderEditorQuestions();
+  return changed;
+}
+
 function wsApplyChoiceGridLayout(qIdx, options = {}) {
   const q = currentExam?.questions[qIdx];
   if (!q || q.type !== "choice") return;
   const g = wsEnsureChoiceGrid(q);
   const round2 = (v) => Math.round(v * 100) / 100;
+  const minGap = wsNoOverlapEnabled ? WS_MIN_SLOT_GAP : 0;
+  const prevSlots = (q.overlay?.slots || []).slice().sort((a, b) => (a.option ?? 0) - (b.option ?? 0));
+  const first = prevSlots[0] || { page: 1, x: 14, y: 20, w: 3.2, h: 2.6 };
+  const page = options.page ?? first.page ?? 1;
+
+  const sizeOnly = options.sizeOnly === true || (
+    (options.w != null || options.h != null) &&
+    options.rows == null && options.cols == null && options.count == null &&
+    options.gapX == null && options.gapY == null && options.originX == null && options.originY == null
+  );
+  if (sizeOnly && prevSlots.length >= 2) {
+    const wantW = Math.max(1.5, Math.min(45, round2(Number(options.w ?? first.w ?? 3.2))));
+    const wantH = Math.max(1.5, Math.min(45, round2(Number(options.h ?? first.h ?? 2.6))));
+    const { maxW, maxH } = wsMaxChoiceGroupSize(prevSlots, g.cols, wsOtherPageSlots(page, qIdx), wantW, wantH, wsNoOverlapEnabled);
+    const finalW = Math.min(wantW, maxW);
+    const finalH = Math.min(wantH, maxH);
+    const keptSlots = prevSlots.map((s) => ({ ...s, w: finalW, h: finalH }));
+    q.overlay = cleanOverlayLayout({ slots: keptSlots, matching: null, choice_grid: g });
+    wsSyncChoiceGridMetaFromSlots(q);
+    selectedWsSlot = { qIdx, kind: "slot", slotIdx: Math.min(selectedWsSlot?.slotIdx ?? 0, Math.max(0, keptSlots.length - 1)) };
+    if (options.render !== false) renderEditorQuestions();
+    return;
+  }
+
   if (options.rows != null) g.rows = Math.max(1, Math.min(10, Math.round(Number(options.rows) || 1)));
   if (options.cols != null) g.cols = Math.max(1, Math.min(10, Math.round(Number(options.cols) || 1)));
-  if (options.gapX != null) g.gapX = Math.max(0, Math.min(40, round2(Number(options.gapX) || 0)));
-  if (options.gapY != null) g.gapY = Math.max(0, Math.min(40, round2(Number(options.gapY) || 0)));
+  if (options.gapX != null) g.gapX = Math.max(minGap, Math.min(40, round2(Number(options.gapX) || 0)));
+  else if (wsNoOverlapEnabled && g.gapX < minGap) g.gapX = minGap;
+  if (options.gapY != null) g.gapY = Math.max(minGap, Math.min(40, round2(Number(options.gapY) || 0)));
+  else if (wsNoOverlapEnabled && g.gapY < minGap) g.gapY = minGap;
 
   let targetCount = (q.choices || []).length || 5;
   if (options.count != null) {
@@ -6425,13 +6758,31 @@ function wsApplyChoiceGridLayout(qIdx, options = {}) {
   }
   wsSyncChoiceChoices(q, targetCount);
 
-  const prevSlots = (q.overlay?.slots || []).slice().sort((a, b) => (a.option ?? 0) - (b.option ?? 0));
-  const first = prevSlots[0] || { page: 1, x: 14, y: 20, w: 3.2, h: 2.6 };
-  const page = options.page ?? first.page ?? 1;
-  const w = Math.max(1.5, Math.min(45, round2(options.w ?? first.w ?? 3.2)));
-  const h = Math.max(1.5, Math.min(45, round2(options.h ?? first.h ?? 2.6)));
-  const originX = round2(Math.max(0, Math.min(99 - w, options.originX ?? first.x ?? 14)));
-  const originY = round2(Math.max(0, Math.min(99 - h, options.originY ?? first.y ?? 20)));
+  const w = Math.max(1.5, Math.min(45, round2(Number(options.w ?? first.w ?? 3.2))));
+  const h = Math.max(1.5, Math.min(45, round2(Number(options.h ?? first.h ?? 2.6))));
+  let originX = round2(Math.max(0, Math.min(99 - w, Number(options.originX ?? first.x ?? 14))));
+  let originY = round2(Math.max(0, Math.min(99 - h, Number(options.originY ?? first.y ?? 20))));
+
+  const usedCols = Math.min(g.cols, targetCount);
+  const usedRows = Math.ceil(targetCount / g.cols);
+  if (usedCols > 1) {
+    const needW = usedCols * w + (usedCols - 1) * g.gapX;
+    if (originX + needW > 99) {
+      originX = Math.max(0, round2(99 - needW));
+      if (originX + needW > 99) {
+        g.gapX = Math.max(minGap, round2((99 - usedCols * w) / (usedCols - 1)));
+      }
+    }
+  }
+  if (usedRows > 1) {
+    const needH = usedRows * h + (usedRows - 1) * g.gapY;
+    if (originY + needH > 99) {
+      originY = Math.max(0, round2(99 - needH));
+      if (originY + needH > 99) {
+        g.gapY = Math.max(minGap, round2((99 - usedRows * h) / (usedRows - 1)));
+      }
+    }
+  }
 
   const newSlots = [];
   for (let i = 0; i < targetCount; i++) {
@@ -6772,8 +7123,16 @@ function wsCopySelected() {
 function wsPasteClipboard() {
   if (!wsClipboard?.template || !currentExam) return -1;
   wsClipboard.pasteCount += 1;
-  const dx = (wsClipboard.pasteCount % 5) * 2.5;
-  const dy = (wsClipboard.pasteCount % 5) * 4;
+  let dx = (wsClipboard.pasteCount % 5) * 2.5;
+  let dy = (wsClipboard.pasteCount % 5) * 4;
+  const tmplSlots = wsClipboard.template.overlay?.slots || [];
+  if (wsNoOverlapEnabled && tmplSlots.length) {
+    const pageNum = tmplSlots[0].page || 1;
+    const others = wsOtherPageSlots(pageNum, -1);
+    const resolved = wsResolveMoveNoOverlap(tmplSlots, dx, dy, others, dx, dy);
+    dx = resolved.dx;
+    dy = resolved.dy;
+  }
   const newIdx = wsCloneQuestionTemplate(-1, dx, dy, wsClipboard.template);
   if (newIdx < 0) return -1;
   const newQ = currentExam.questions[newIdx];
@@ -6791,6 +7150,7 @@ function wsNudgeSelected(dxPct, dyPct) {
     ? wsMultiSelected
     : [{ qIdx: selectedWsSlot.qIdx, slotIdx: selectedWsSlot.slotIdx ?? 0 }];
   const movedQuestions = new Set();
+  const touchedPages = new Set();
   targets.forEach(({ qIdx, slotIdx }) => {
     const q = currentExam.questions[qIdx];
     if (!q) return;
@@ -6799,12 +7159,18 @@ function wsNudgeSelected(dxPct, dyPct) {
         if (movedQuestions.has(qIdx)) return;
         movedQuestions.add(qIdx);
         const slots = q.overlay.slots;
+        const pageNum = slots[0]?.page || 1;
+        touchedPages.add(pageNum);
         const minX = Math.min(...slots.map((s) => s.x));
         const maxR = Math.max(...slots.map((s) => s.x + s.w));
         const minY = Math.min(...slots.map((s) => s.y));
         const maxB = Math.max(...slots.map((s) => s.y + s.h));
-        const cDx = round2(Math.max(-minX, Math.min(100 - maxR, dxPct)));
-        const cDy = round2(Math.max(-minY, Math.min(100 - maxB, dyPct)));
+        let cDx = round2(Math.max(-minX, Math.min(100 - maxR, dxPct)));
+        let cDy = round2(Math.max(-minY, Math.min(100 - maxB, dyPct)));
+        if (wsNoOverlapEnabled) {
+          const res = wsResolveMoveNoOverlap(slots, cDx, cDy, wsOtherPageSlots(pageNum, qIdx), 0, 0, dxPct === 0, dyPct === 0);
+          cDx = res.dx; cDy = res.dy;
+        }
         slots.forEach((s, si) => {
           s.x = round2(s.x + cDx);
           s.y = round2(s.y + cDy);
@@ -6814,13 +7180,22 @@ function wsNudgeSelected(dxPct, dyPct) {
       } else {
         const s = q.overlay.slots[slotIdx];
         if (!s) return;
-        s.x = round2(Math.max(0, Math.min(100 - s.w, s.x + dxPct)));
-        s.y = round2(Math.max(0, Math.min(100 - s.h, s.y + dyPct)));
+        const pageNum = s.page || 1;
+        touchedPages.add(pageNum);
+        let nx = round2(Math.max(0, Math.min(100 - s.w, s.x + dxPct)));
+        let ny = round2(Math.max(0, Math.min(100 - s.h, s.y + dyPct)));
+        if (wsNoOverlapEnabled) {
+          const res = wsResolveMoveNoOverlap([s], nx - s.x, ny - s.y, wsOtherPageSlots(pageNum, qIdx, new Set([slotIdx])), 0, 0, dxPct === 0, dyPct === 0);
+          nx = round2(s.x + res.dx); ny = round2(s.y + res.dy);
+        }
+        s.x = nx;
+        s.y = ny;
         const el = document.getElementById(`ws-slot-${qIdx}-${slotIdx}`);
         if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
       }
     }
   });
+  touchedPages.forEach((p) => wsSyncOverlapDom(p));
   return true;
 }
 
@@ -6855,8 +7230,11 @@ function wsLayoutBarHtml() {
   const idx = selectedWsSlot?.qIdx;
   const q = Number.isInteger(idx) ? currentExam.questions[idx] : null;
   if (!q) {
+    const overlapCount = wsFindOverlappingSlots(currentExam.questions, 1).size;
     return `<span>원하는 답칸이나 점을 클릭·드래그해 위치·크기를 조정하세요.</span>
       <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 자동 맞춤선</label>
+      <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
+      <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
@@ -6867,6 +7245,7 @@ function wsLayoutBarHtml() {
   const sIdx = selectedWsSlot.slotIdx ?? 0;
   const slot = selectedWsSlot.kind === "slot" ? q.overlay?.slots?.[sIdx] : null;
   const activePage = slot?.page || q.overlay?.matching?.page || 1;
+  const overlapCount = wsFindOverlappingSlots(currentExam.questions, activePage).size;
   const matchGrp = q.type === "matching" ? wsFindMatchingGroupByQIdx(idx) : null;
   const label = slot
     ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}`
@@ -6883,12 +7262,22 @@ function wsLayoutBarHtml() {
     if (g.free_move) {
       choiceMatrixHtml = `<span class="ws-choice-grid-controls"><span>체크박스 개별이동 중</span><button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 8px;" onclick="wsSetChoiceFreeMove(${idx},false,true)">행렬 정렬 복귀</button></span>`;
     } else {
+      const boxW = Math.round((slot.w ?? 3.2) * 10) / 10;
+      const boxH = Math.round((slot.h ?? 2.6) * 10) / 10;
       choiceMatrixHtml = `<span class="ws-choice-grid-controls">
         <label>행 <input type="number" min="1" max="10" value="${g.rows}" onchange="wsApplyChoiceGridLayout(${idx},{rows:this.value})" /></label>
         <label>× 열 <input type="number" min="1" max="10" value="${g.cols}" onchange="wsApplyChoiceGridLayout(${idx},{cols:this.value})" /></label>
         <label>보기수 <input type="number" min="2" max="10" value="${cnt}" onchange="wsApplyChoiceGridLayout(${idx},{count:this.value})" /></label>
-        <label>가로간격 <input type="number" min="0" max="40" step="0.5" value="${g.gapX}" onchange="wsApplyChoiceGridLayout(${idx},{gapX:this.value,keepCount:true})" /></label>
-        <label>세로간격 <input type="number" min="0" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" /></label>
+        <span class="ws-align-group" title="위치와 간격은 고정하고 박스 크기만 조절">
+          <strong>크기</strong>
+          <label>가로 <input type="number" min="1.5" max="45" step="0.5" value="${boxW}" onchange="wsApplyChoiceGridLayout(${idx},{w:this.value,sizeOnly:true,keepCount:true})" /></label>
+          <label>세로 <input type="number" min="1.5" max="45" step="0.5" value="${boxH}" onchange="wsApplyChoiceGridLayout(${idx},{h:this.value,sizeOnly:true,keepCount:true})" /></label>
+        </span>
+        <span class="ws-align-group" title="크기는 고정하고 박스 간 간격만 조절">
+          <strong>간격</strong>
+          <label>가로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapX}" onchange="wsApplyChoiceGridLayout(${idx},{gapX:this.value,keepCount:true})" /></label>
+          <label>세로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" /></label>
+        </span>
       </span>`;
     }
   } else if (matchGrp) {
@@ -6928,6 +7317,8 @@ function wsLayoutBarHtml() {
     ${canDelSlot ? `<button type="button" class="btn btn-light btn-sm" onclick="wsDeleteSelectedSlot()">🗑 이 칸 삭제</button>` : ""}
     <span class="ws-align-group">
       <label style="display:inline-flex;align-items:center;gap:4px;" title="드래그할 때 다른 칸과 줄을 자동 맞춤"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 맞춤</label>
+      <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
+      <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(${activePage})">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(${activePage})">📐 자동 정렬</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsCopySelected()">📋 복사</button>
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
@@ -6985,6 +7376,7 @@ function renderWorksheetEditor(list) {
     const stage = document.createElement("div");
     stage.className = "ws-page-stage";
     stage.style.width = `${worksheetZoom}%`;
+    const pageOverlaps = wsFindOverlappingSlots(currentExam.questions, pageNum, 0.05);
 
     let layerHtml = "";
     currentExam.questions.forEach((q, qIdx) => {
@@ -6995,10 +7387,11 @@ function renderWorksheetEditor(list) {
         const isSel = selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "slot" && selectedWsSlot?.slotIdx === si;
         const isGrpSel = !isSel && selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "slot" && wsIsChoiceGroupLocked(q);
         const isMulti = wsMultiSelected.some((m) => m.qIdx === qIdx && m.slotIdx === si);
+        const isOver = pageOverlaps.has(`${qIdx}:${si}`);
         const style = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;`;
         if (worksheetSubMode === "layout") {
           const badge = s.kind === "choice" ? `${q.num}-${optionLabel(q, s.option)}` : (slots.length > 1 ? `${q.num}-${si + 1}` : `${q.num}번`);
-          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot-edit ${isSel ? "selected" : ""} ${isGrpSel ? "group-selected" : ""} ${isMulti ? "multi-selected" : ""}" style="${style}" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},false)">
+          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot-edit ${isSel ? "selected" : ""} ${isGrpSel ? "group-selected" : ""} ${isMulti ? "multi-selected" : ""} ${isOver ? "is-overlapping" : ""}" style="${style}" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},false)">
             <span class="ws-slot-badge">${escapeHtml(badge)}</span>
             <span class="ws-resize-handle" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},true)"></span>
           </div>`;
@@ -7028,7 +7421,7 @@ function renderWorksheetEditor(list) {
             const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
             ctrl = `<input type="text" class="ws-slot-input ${cur ? "has-val" : ""}" value="${escapeHtml(cur)}" placeholder="${q.num}번 답안" oninput="wsTeacherSetText(${qIdx},${s.part},this.value,this)" onfocus="wsSelectSlot(${qIdx},'slot',${si})" />`;
           }
-          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot ${isSel ? "is-selected" : ""}" style="${style}">${ctrl}${gear}</div>`;
+          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot ${isSel ? "is-selected" : ""} ${isOver ? "is-overlapping" : ""}" style="${style}">${ctrl}${gear}</div>`;
         }
       });
     });
@@ -7430,6 +7823,7 @@ function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
     startX: event.clientX, startY: event.clientY,
     origX: orig.x, origY: orig.y, origW: orig.w, origH: orig.h,
     origSlots,
+    lastValidDx: 0, lastValidDy: 0,
     cloneDrag: Boolean((event.ctrlKey || event.metaKey) && !resize && kind === "slot"),
     clonedYet: false,
     rect,
@@ -7491,16 +7885,18 @@ function wsApplyLayoutDragMove(event) {
     if (d.resize) {
       if (wsIsChoiceGroupLocked(q)) {
         const g = wsEnsureChoiceGrid(q);
-        const newW = round2(Math.max(1.5, Math.min(45, d.origW + dxPct)));
-        const newH = round2(Math.max(1.5, Math.min(45, d.origH + dyPct)));
-        const orig0 = d.origSlots?.[0] || q.overlay.slots[0];
+        const origSlots = d.origSlots?.length ? d.origSlots : q.overlay.slots;
+        const wantW = round2(Math.max(1.5, Math.min(45, d.origW + dxPct)));
+        const wantH = round2(Math.max(1.5, Math.min(45, d.origH + dyPct)));
+        const { maxW, maxH } = wsMaxChoiceGroupSize(origSlots, g.cols, wsOtherPageSlots(d.pageNum, d.qIdx), wantW, wantH, wsNoOverlapEnabled);
+        const newW = Math.min(wantW, maxW);
+        const newH = Math.min(wantH, maxH);
         q.overlay.slots.forEach((slotItem, si) => {
-          const r = Math.floor(si / g.cols);
-          const c = si % g.cols;
+          const os = origSlots[si] || slotItem;
+          slotItem.x = os.x;
+          slotItem.y = os.y;
           slotItem.w = newW;
           slotItem.h = newH;
-          slotItem.x = round2(Math.max(0, Math.min(99 - newW, orig0.x + c * (newW + g.gapX))));
-          slotItem.y = round2(Math.max(0, Math.min(99 - newH, orig0.y + r * (newH + g.gapY))));
           const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
           if (el) {
             el.style.left = `${slotItem.x}%`;
@@ -7509,13 +7905,23 @@ function wsApplyLayoutDragMove(event) {
             el.style.height = `${slotItem.h}%`;
           }
         });
+        wsSyncChoiceGridMetaFromSlots(q);
       } else {
-        s.w = round2(Math.max(2, Math.min(100 - s.x, d.origW + dxPct)));
-        s.h = round2(Math.max(1.8, Math.min(100 - s.y, d.origH + dyPct)));
+        const wantW = round2(Math.max(2, Math.min(100 - s.x, d.origW + dxPct)));
+        const wantH = round2(Math.max(1.8, Math.min(100 - s.y, d.origH + dyPct)));
+        if (wsNoOverlapEnabled) {
+          const clamped = wsClampSingleSlotResize(s, wantW, wantH, wsOtherPageSlots(d.pageNum, d.qIdx, new Set([d.slotIdx])));
+          s.w = clamped.w;
+          s.h = clamped.h;
+        } else {
+          s.w = wantW;
+          s.h = wantH;
+        }
         const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
         if (el) { el.style.width = `${s.w}%`; el.style.height = `${s.h}%`; }
       }
       wsClearGuides(d.pageNum);
+      wsSyncOverlapDom(d.pageNum);
     } else if (wsIsChoiceGroupLocked(q) && d.origSlots?.length) {
       const slots = q.overlay.slots;
       const minX = Math.min(...d.origSlots.map((os) => os.x));
@@ -7533,8 +7939,13 @@ function wsApplyLayoutDragMove(event) {
         if (!lockAxisY) gy = snap.y;
         guides = [...axisGuides, ...snap.guides];
       }
-      const cDx = round2(gx - minX);
-      const cDy = round2(gy - minY);
+      let cDx = round2(gx - minX);
+      let cDy = round2(gy - minY);
+      if (wsNoOverlapEnabled) {
+        const res = wsResolveMoveNoOverlap(d.origSlots, cDx, cDy, wsOtherPageSlots(d.pageNum, d.qIdx), d.lastValidDx ?? 0, d.lastValidDy ?? 0, lockAxisX, lockAxisY);
+        cDx = res.dx; cDy = res.dy;
+        d.lastValidDx = cDx; d.lastValidDy = cDy;
+      }
       slots.forEach((slotItem, si) => {
         const os = d.origSlots[si];
         if (!os) return;
@@ -7544,6 +7955,7 @@ function wsApplyLayoutDragMove(event) {
         if (el) { el.style.left = `${slotItem.x}%`; el.style.top = `${slotItem.y}%`; }
       });
       wsRenderGuides(d.pageNum, guides);
+      wsSyncOverlapDom(d.pageNum);
     } else {
       let nx = round2(Math.max(0, Math.min(100 - s.w, d.origX + dxPct)));
       let ny = round2(Math.max(0, Math.min(100 - s.h, d.origY + dyPct)));
@@ -7555,11 +7967,28 @@ function wsApplyLayoutDragMove(event) {
         if (!lockAxisY) ny = snap.y;
         guides = [...axisGuides, ...snap.guides];
       }
+      if (wsNoOverlapEnabled) {
+        const res = wsResolveMoveNoOverlap(
+          [{ x: d.origX, y: d.origY, w: s.w, h: s.h }],
+          nx - d.origX,
+          ny - d.origY,
+          wsOtherPageSlots(d.pageNum, d.qIdx, new Set([d.slotIdx])),
+          d.lastValidDx ?? 0,
+          d.lastValidDy ?? 0,
+          lockAxisX,
+          lockAxisY
+        );
+        nx = round2(d.origX + res.dx);
+        ny = round2(d.origY + res.dy);
+        d.lastValidDx = res.dx;
+        d.lastValidDy = res.dy;
+      }
       s.x = nx;
       s.y = ny;
       const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
       if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
       wsRenderGuides(d.pageNum, guides);
+      wsSyncOverlapDom(d.pageNum);
     }
   } else {
     let nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
@@ -7631,9 +8060,13 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
       const finished = wsEditDrag;
       wsEditDrag = null;
       wsClearGuides(finished.pageNum);
+      if (finished.kind === "slot") wsSyncOverlapDom(finished.pageNum);
       if (finished.clonedYet) {
         wsStatusNote = `${currentExam?.questions?.[finished.qIdx]?.num || ""}번 문항 복사 배치 완료`;
         renderEditorQuestions();
+      } else if (finished.kind === "slot" && worksheetSubMode === "layout") {
+        const bar = document.getElementById("wsLayoutBar");
+        if (bar) bar.innerHTML = wsLayoutBarHtml();
       }
     }
     if (wsMatchDrag && event.pointerId === wsMatchDrag.pointerId) {
