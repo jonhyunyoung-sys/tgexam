@@ -578,7 +578,7 @@
         </label>
         <div class="upload-card-btns">
           <button type="button" class="btn btn-light btn-sm" id="manualNewBtn">+ 빈 시험지 만들기</button>
-          <button type="button" class="btn btn-light btn-sm" id="sampleBtn">예시 보기</button>
+          <button type="button" class="btn btn-light btn-sm" id="reparseExamBtn" title="이미 제출된 학생 데이터는 그대로 두고, 기존 시험지의 문항·답칸 구성만 다시 인식합니다">🔄 시험지 구성 재인식</button>
         </div>
       </div>
       <div id="parseStatus" style="margin-top:8px;font-size:.86rem;color:var(--blue);font-weight:600;"></div>
@@ -846,6 +846,38 @@
       <button type="button" class="btn btn-light btn-sm" onclick="closeSlotSettingsModal()">완료</button>
     </div>
     <div id="slotSettingsBody"></div>
+  </div>
+</div>
+
+<!-- Re-recognize Existing Exam Structure Modal -->
+<div class="modal-backdrop" id="reparseExamModal">
+  <div class="modal" style="max-width:560px;width:96%;text-align:left;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+      <h2 style="margin:0;color:var(--navy);font-size:1.15rem;">🔄 시험지 구성만 재인식</h2>
+      <button type="button" class="btn btn-light btn-sm" onclick="closeReparseExamModal()">닫기</button>
+    </div>
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:8px;padding:10px 12px;font-size:.86rem;line-height:1.45;margin-bottom:12px;">
+      <strong>학생 제출·채점 데이터는 그대로 보존됩니다.</strong><br/>
+      기존 시험지 ID와 QR 코드는 유지한 채 문항·페이지 이미지·답칸 배치만 새로 인식해 덮어씁니다.
+    </div>
+    <div class="field">
+      <label for="reparseTargetExam">재인식할 내 시험지</label>
+      <select id="reparseTargetExam" style="width:100%;"></select>
+      <div id="reparseEmptyNotice" style="display:none;margin-top:6px;color:var(--red);font-size:.85rem;">저장된 시험지가 없습니다. 먼저 시험지를 올려 저장해 주세요.</div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.92rem;cursor:pointer;">
+      <input type="checkbox" id="reparseKeepAnswers" checked style="width:17px;height:17px;" />
+      기존에 입력한 정답·배점·채점 설정 유지 (문항 번호 기준)
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0 14px;font-size:.92rem;cursor:pointer;">
+      <input type="checkbox" id="reparseForcePageMode" style="width:17px;height:17px;" />
+      원본 그대로 보기(OMR) 모드로 인식
+    </label>
+    <input id="reparseFileInput" type="file" accept=".hwpx,.pdf,.png,.jpg,.jpeg,.webp,.hwp" multiple hidden />
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+      <button type="button" class="btn btn-light" id="reparseOverlayOnlyBtn" title="이미 저장된 시험지 페이지 그림에서 답칸·연결점 위치만 다시 찾습니다">🖼 저장된 페이지로 답칸·연결점만 재인식</button>
+      <button type="button" class="btn btn-blue" id="reparseFromFileBtn" title="HWPX·PDF·이미지 원본 파일을 다시 읽어 문항과 답칸을 모두 새로 인식합니다">📄 원본 파일 선택해 전체 재인식</button>
+    </div>
   </div>
 </div>
 
@@ -4981,53 +5013,14 @@ function buildStudentTrialExam(exam) {
 async function handleFiles(fileList) {
   const files = Array.from(fileList);
   if (!files.length) return;
-  const first = files[0];
-  const ext = (first.name.split(".").pop() || "").toLowerCase();
   const status = document.getElementById("parseStatus");
-
+  const forceOmr = document.getElementById("forcePageMode").checked;
   status.textContent = "브라우저에서 시험지 파일을 분석하는 중입니다...";
-  showLoadingProgress("📄 시험지 파일 분석 중...", `${first.name} 읽는 중...`, 12);
+  showLoadingProgress("📄 시험지 파일 분석 중...", `${files[0].name} 읽는 중...`, 12);
   try {
-    let parsed;
-    if (ext === "hwp") {
-      parsed = await parseHwpFile(first, document.getElementById("forcePageMode").checked);
-    } else if (ext === "hwpx") {
-      setLoadingProgress(35, "한글(.hwpx) 문항·그림을 추출하고 있습니다...");
-      parsed = await parseHwpxFile(first, document.getElementById("forcePageMode").checked);
-    } else if (ext === "pdf") {
-      parsed = await parsePdfFile(first, document.getElementById("forcePageMode").checked);
-    } else if (["png", "jpg", "jpeg", "webp"].includes(ext)) {
-      const pageImages = [];
-      for (let fi = 0; fi < files.length; fi++) {
-        setLoadingProgress(Math.round(((fi + 1) / files.length) * 85), `이미지 ${fi + 1} / ${files.length} 처리 중...`);
-        const info = await compressImageFromBlobOrCanvas(files[fi], 920);
-        if (info) pageImages.push(info.url);
-      }
-      parsed = {
-        mode: "omr_pages",
-        page_images: pageImages,
-        questions: Array.from({ length: 10 }, (_, i) => ({
-          num: i + 1, type: "choice", multi: false, prompt: `${i + 1}번 문항`,
-          passage: "", choices: ["①", "②", "③", "④", "⑤"], images: [], answer: "1", points: 1, explain: ""
-        })),
-        suggested_title: first.name.replace(/\.[^.]+$/, ""),
-        header_logo: "",
-      };
-    } else {
-      alert("지원하지 않는 형식입니다. (.hwp, .hwpx, .pdf, .png, .jpg 지원)");
-      status.textContent = "";
-      return;
-    }
-
-    setLoadingProgress(100, "분석 완료!");
-    prepareParsedExam(parsed);
-    const forceOmr = document.getElementById("forcePageMode").checked;
-    const defaultOverlay = !forceOmr && Boolean(parsed.page_images?.length) && Boolean(parsed.questions?.length);
-    const initialMode = defaultOverlay ? "worksheet_overlay" : parsed.mode;
-    if (initialMode === "worksheet_overlay") {
-      ensureExamOverlays(parsed);
-      (parsed.variants || []).forEach((v) => ensureExamOverlays(v));
-    }
+    const res = await parseUploadedFiles(files, forceOmr);
+    if (!res) { status.textContent = ""; return; }
+    const { parsed, initialMode } = res;
     const warnings = parsed.warnings || [];
     status.textContent = warnings.length
       ? `확인 필요: ${warnings.join(" ")}`
@@ -5050,6 +5043,52 @@ async function handleFiles(fileList) {
   } finally {
     hideLoadingProgress();
   }
+}
+
+async function parseUploadedFiles(fileList, forceOmr = false) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return null;
+  const first = files[0];
+  const ext = (first.name.split(".").pop() || "").toLowerCase();
+  let parsed;
+  if (ext === "hwp") {
+    parsed = await parseHwpFile(first, forceOmr);
+  } else if (ext === "hwpx") {
+    setLoadingProgress(35, "한글(.hwpx) 문항·그림을 추출하고 있습니다...");
+    parsed = await parseHwpxFile(first, forceOmr);
+  } else if (ext === "pdf") {
+    parsed = await parsePdfFile(first, forceOmr);
+  } else if (["png", "jpg", "jpeg", "webp"].includes(ext)) {
+    const pageImages = [];
+    for (let fi = 0; fi < files.length; fi++) {
+      setLoadingProgress(Math.round(((fi + 1) / files.length) * 85), `이미지 ${fi + 1} / ${files.length} 처리 중...`);
+      const info = await compressImageFromBlobOrCanvas(files[fi], 920);
+      if (info) pageImages.push(info.url);
+    }
+    parsed = {
+      mode: "omr_pages",
+      page_images: pageImages,
+      questions: Array.from({ length: 10 }, (_, i) => ({
+        num: i + 1, type: "choice", multi: false, prompt: `${i + 1}번 문항`,
+        passage: "", choices: ["①", "②", "③", "④", "⑤"], images: [], answer: "1", points: 1, explain: ""
+      })),
+      suggested_title: first.name.replace(/\.[^.]+$/, ""),
+      header_logo: "",
+    };
+  } else {
+    alert("지원하지 않는 형식입니다. (.hwp, .hwpx, .pdf, .png, .jpg 지원)");
+    return null;
+  }
+
+  setLoadingProgress(100, "분석 완료!");
+  prepareParsedExam(parsed);
+  const defaultOverlay = !forceOmr && Boolean(parsed.page_images?.length) && Boolean(parsed.questions?.length);
+  const initialMode = defaultOverlay ? "worksheet_overlay" : parsed.mode;
+  if (initialMode === "worksheet_overlay") {
+    ensureExamOverlays(parsed);
+    (parsed.variants || []).forEach((v) => ensureExamOverlays(v));
+  }
+  return { parsed, initialMode };
 }
 
 const dropzone = document.getElementById("dropzone");
@@ -5185,7 +5224,7 @@ function renderExamList() {
   }
 
   if (!cachedExams.length) {
-    list.innerHTML = `<div style="color:var(--muted);font-size:.86rem;">아직 등록된 시험지가 없습니다. 왼쪽에서 HWPX/PDF를 올리거나 예시 시험지를 불러와 보세요.</div>`;
+    list.innerHTML = `<div style="color:var(--muted);font-size:.86rem;">아직 등록된 시험지가 없습니다. 왼쪽에서 HWPX/PDF/이미지 파일을 올려 시작해 보세요.</div>`;
     return;
   }
   if (!filtered.length) {
@@ -9630,6 +9669,104 @@ function wsAddQuestionOnWorksheet() {
   renderEditorQuestions();
 }
 
+function isAnswerCompatibleForReparse(oldQ, newQ) {
+  if (!oldQ || oldQ.answer == null || oldQ.answer === "") return { ok: false, reason: null };
+  if (oldQ.type === "choice" && newQ.type === "choice") {
+    const maxChoice = Math.max(1, (newQ.choices || []).length || 5);
+    const parts = String(oldQ.answer).split(",").map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return { ok: false, reason: null };
+    const allValid = parts.every((p) => /^\d+$/.test(p) && Number(p) >= 1 && Number(p) <= maxChoice);
+    if (!allValid) return { ok: false, reason: "보기 수가 달라져" };
+    return { ok: true, answer: parts.join(","), multi: Boolean(oldQ.multi) };
+  }
+  if (["short", "sentence"].includes(oldQ.type) && ["short", "sentence"].includes(newQ.type)) {
+    return { ok: true, answer: oldQ.answer };
+  }
+  if (oldQ.type === newQ.type && isStructuredQuestion(newQ)) {
+    if (newQ.response_items?.length) {
+      const oldVals = responseValues(oldQ);
+      if (!oldVals.some((v) => String(v || "").trim())) return { ok: false, reason: null };
+      const merged = newQ.response_items.map((_, i) => oldVals[i] ?? "");
+      return {
+        ok: true,
+        answer: JSON.stringify(merged),
+        partialMismatch: oldVals.length !== newQ.response_items.length,
+      };
+    }
+    return { ok: true, answer: oldQ.answer };
+  }
+  return { ok: false, reason: `유형이 바뀌어(${oldQ.type}→${newQ.type})` };
+}
+
+function mergeReparsedExamStructure(existingExam, parsed, options = {}) {
+  const keepAnswers = options.keepAnswers !== false;
+  const forcePageMode = Boolean(options.forcePageMode);
+  const newQuestions = JSON.parse(JSON.stringify(parsed?.questions || []));
+  newQuestions.forEach((nq) => prepareQuestion(nq, false));
+  const newPages = Array.isArray(parsed?.page_images) ? parsed.page_images.slice() : [];
+  const defaultOverlay = !forcePageMode && Boolean(newPages.length) && Boolean(newQuestions.length);
+  const mode = defaultOverlay ? "worksheet_overlay" : (parsed?.mode || existingExam.mode || "cards");
+
+  const byNum = new Map();
+  const byLabel = new Map();
+  (existingExam?.questions || []).forEach((oq) => {
+    if (Number.isFinite(Number(oq.num)) && !byNum.has(Number(oq.num))) byNum.set(Number(oq.num), oq);
+    if (oq.source_label && !byLabel.has(String(oq.source_label))) byLabel.set(String(oq.source_label), oq);
+  });
+
+  let preservedCount = 0;
+  const mergeWarnings = [];
+  if (keepAnswers) {
+    newQuestions.forEach((nq) => {
+      const oldQ = byNum.get(Number(nq.num)) || (nq.source_label ? byLabel.get(String(nq.source_label)) : null);
+      if (!oldQ) return;
+      if (oldQ.points !== undefined) nq.points = oldQ.points;
+      if (oldQ.explain) nq.explain = oldQ.explain;
+      if (oldQ.text_grading) nq.text_grading = JSON.parse(JSON.stringify(oldQ.text_grading));
+      if (oldQ.partial_credit !== undefined) nq.partial_credit = oldQ.partial_credit;
+      if (oldQ.manual_review !== undefined) nq.manual_review = oldQ.manual_review;
+      if (oldQ.grading_note) nq.grading_note = oldQ.grading_note;
+
+      const compat = isAnswerCompatibleForReparse(oldQ, nq);
+      if (compat.ok) {
+        nq.answer = compat.answer;
+        if (nq.type === "choice") nq.multi = Boolean(compat.multi);
+        preservedCount++;
+        if (compat.partialMismatch) {
+          mergeWarnings.push(`${nq.num}번 문항의 세부 칸 수가 변경되어 정답을 확인해 주세요.`);
+        }
+      } else if (compat.reason) {
+        mergeWarnings.push(`${nq.num}번 문항은 ${compat.reason} 정답을 다시 확인해 주세요.`);
+      }
+    });
+  }
+
+  const summaryNote = keepAnswers
+    ? `기존 시험지 구성만 재인식했습니다. (정답 유지 ${preservedCount}/${newQuestions.length}문항 · 기존 학생 제출 데이터는 변경되지 않음)`
+    : `기존 시험지 구성만 재인식했습니다. (기존 학생 제출 데이터는 변경되지 않음)`;
+
+  const merged = {
+    id: existingExam.id,
+    title: existingExam.title || parsed?.suggested_title || "새 시험지",
+    owner_username: existingExam.owner_username,
+    owner_name: existingExam.owner_name,
+    is_open: existingExam.is_open !== undefined ? existingExam.is_open : true,
+    score_mode: existingExam.score_mode || (existingExam.show_score_to_student === false ? "none" : "full"),
+    show_score_to_student: existingExam.show_score_to_student !== undefined ? existingExam.show_score_to_student : true,
+    time_limit_min: existingExam.time_limit_min ?? 0,
+    entry_pin: existingExam.entry_pin || "",
+    max_away_count: existingExam.max_away_count ?? 0,
+    mode,
+    header_logo: parsed?.header_logo || existingExam.header_logo || "",
+    page_images: newPages,
+    questions: newQuestions,
+    answer_key_pages: Array.isArray(parsed?.answer_key_pages) ? parsed.answer_key_pages.slice() : [],
+    import_notes: [summaryNote, ...(parsed?.warnings || []), ...mergeWarnings],
+  };
+  if (mode === "worksheet_overlay") ensureExamOverlays(merged);
+  return merged;
+}
+
 async function wsAutoRedetectOverlays() {
   if (!currentExam?.page_images?.length) return;
   if (!confirm("현재 시험지 페이지 그림에서 빈칸·보기·연결점 위치를 다시 자동 검출할까요?\n(수동으로 옮긴 칸 위치는 초기화됩니다. 정답과 문항 내용은 유지됩니다.)")) return;
@@ -10108,21 +10245,120 @@ document.getElementById("manualNewBtn").addEventListener("click", () => {
   });
 });
 
-document.getElementById("sampleBtn").addEventListener("click", () => {
-  openEditor({
-    id: null,
-    title: "10단원 수행평가 (웹 샘플)",
-    mode: "cards",
-    header_logo: "",
-    page_images: [],
-    questions: [
-      { num: 1, type: "choice", multi: false, prompt: "다음 글을 읽고 일치하면 ○, 일치하지 않으면 ×를 고르세요.", passage: "My name is Mina.\nMy friend is taller than me.\n\n▶ 미나의 친구는 미나보다 키가 작다.", choices: ["○", "×"], images: [], answer: "2", points: 1, explain: "My friend is taller than me.이므로 친구가 더 큽니다." },
-      { num: 2, type: "choice", multi: false, prompt: "다음 문장의 내용에 맞게 < 또는 >를 고르세요.", passage: "The giraffe is taller than the lion.\n\n기린 (   ) 사자", choices: ["<", ">"], images: [], answer: "2", points: 1, explain: "기린이 사자보다 크므로 >입니다." },
-      { num: 3, type: "choice", multi: false, prompt: "우리말 뜻에 알맞은 문장을 고르세요.", passage: "돼지는 고양이보다 더 무거워.", choices: ["The pig is older than the cat.", "The pig is taller than the cat.", "The pig is bigger than the cat.", "The pig is heavier than the cat.", "The pig is stronger than the cat."], images: [], answer: "4", points: 1, explain: "'더 무거운'은 heavier입니다." }
-    ],
-    show_score_to_student: true,
-    is_open: true,
-  });
+function openReparseExamModal() {
+  const sel = document.getElementById("reparseTargetExam");
+  const emptyEl = document.getElementById("reparseEmptyNotice");
+  const fileBtn = document.getElementById("reparseFromFileBtn");
+  const ovBtn = document.getElementById("reparseOverlayOnlyBtn");
+  const modal = document.getElementById("reparseExamModal");
+  if (!sel || !modal) return;
+  const list = Array.isArray(cachedExams) ? cachedExams : [];
+  sel.innerHTML = list.map((ex) => `<option value="${escapeHtml(ex.id)}">${escapeHtml(ex.title)} (${ex.question_count}문항 · 제출 ${ex.sub_count}명 · ${ex.is_open ? "배포중" : "마감"})</option>`).join("");
+  if (currentExam?.id && list.some((ex) => ex.id === currentExam.id)) {
+    sel.value = currentExam.id;
+  }
+  const hasExams = list.length > 0;
+  sel.disabled = !hasExams;
+  if (emptyEl) emptyEl.style.display = hasExams ? "none" : "block";
+  if (fileBtn) fileBtn.disabled = !hasExams;
+  if (ovBtn) ovBtn.disabled = !hasExams;
+  const keepCb = document.getElementById("reparseKeepAnswers");
+  if (keepCb) keepCb.checked = true;
+  const forceCb = document.getElementById("reparseForcePageMode");
+  const mainForceCb = document.getElementById("forcePageMode");
+  if (forceCb && mainForceCb) forceCb.checked = mainForceCb.checked;
+  modal.classList.add("show");
+}
+
+function closeReparseExamModal() {
+  document.getElementById("reparseExamModal")?.classList.remove("show");
+}
+
+async function fetchExistingExamForReparse(examId) {
+  const data = await apiCall({ action: "get_exam_full", id: examId });
+  if (!data.ok || !data.exam) throw new Error(data.error || "기존 시험지를 불러오지 못했습니다.");
+  return data.exam;
+}
+
+async function reparseExistingExamFromFiles(fileList) {
+  const files = Array.from(fileList || []);
+  const examId = document.getElementById("reparseTargetExam")?.value;
+  if (!files.length || !examId) return;
+  const keepAnswers = document.getElementById("reparseKeepAnswers")?.checked !== false;
+  const forcePageMode = Boolean(document.getElementById("reparseForcePageMode")?.checked);
+  closeReparseExamModal();
+  const status = document.getElementById("parseStatus");
+  if (status) status.textContent = "기존 시험지의 새 파일을 분석하고 있습니다...";
+  showLoadingProgress("🔄 시험지 구성 재인식 중...", "기존 시험지 정보를 불러오고 있습니다...", 10);
+  try {
+    const existingExam = await fetchExistingExamForReparse(examId);
+    setLoadingProgress(25, `${files[0].name} 분석 중...`);
+    const res = await parseUploadedFiles(files, forcePageMode);
+    if (!res) { if (status) status.textContent = ""; return; }
+    const { parsed } = res;
+    const merged = mergeReparsedExamStructure(existingExam, parsed, { keepAnswers, forcePageMode });
+    const mergedVariants = (parsed.variants || []).map((v) => ({
+      ...mergeReparsedExamStructure(existingExam, v, { keepAnswers, forcePageMode }),
+      label: v.label || v.title,
+    }));
+    if (status) status.textContent = `'${merged.title}' 구성 재인식 완료! 확인 후 '저장 · QR 만들기'를 눌러 반영하세요.`;
+    openEditor(merged, mergedVariants);
+    editorNotice(`'${merged.title}'의 문제지 구성만 재인식했습니다. 이미 제출된 학생 데이터는 그대로 보존되며, 아래 내용을 확인한 뒤 '저장 · QR 만들기'를 눌러 저장하세요.`);
+  } catch (err) {
+    if (status) status.textContent = "";
+    alert("시험지 재인식 중 오류가 발생했습니다: " + err.message);
+  } finally {
+    hideLoadingProgress();
+  }
+}
+
+async function reparseExistingExamOverlaysOnly() {
+  const examId = document.getElementById("reparseTargetExam")?.value;
+  if (!examId) return;
+  closeReparseExamModal();
+  showLoadingProgress("🖼 답칸·연결점 재인식 중...", "기존 시험지를 불러오고 있습니다...", 15);
+  try {
+    const existingExam = await fetchExistingExamForReparse(examId);
+    if (!existingExam.page_images?.length) {
+      alert("저장된 시험지 페이지 이미지가 없습니다. 원본 파일(.hwp/.hwpx/.pdf/이미지)을 선택해 전체 재인식해 주세요.");
+      return;
+    }
+    const feats = new Map(), dims = new Map();
+    for (let i = 0; i < existingExam.page_images.length; i++) {
+      const dp = i + 1;
+      setLoadingProgress(25 + Math.round(((i + 1) / existingExam.page_images.length) * 65), `페이지 ${dp}/${existingExam.page_images.length} 답칸 검출 중...`);
+      const cv = await dataUrlToCanvas(existingExam.page_images[i], 880);
+      if (cv) {
+        dims.set(dp, { w: cv.width, h: cv.height });
+        feats.set(dp, extractPageOverlayFeatures(cv, [], cv.width, cv.height));
+      }
+    }
+    const srcToDisp = new Map(existingExam.page_images.map((_, i) => [i + 1, i + 1]));
+    const updatedExam = JSON.parse(JSON.stringify(existingExam));
+    updatedExam.mode = "worksheet_overlay";
+    (updatedExam.questions || []).forEach((q) => { delete q.overlay; });
+    buildQuestionOverlays(updatedExam.questions || [], feats, srcToDisp, dims);
+    ensureExamOverlays(updatedExam);
+    setLoadingProgress(100, "재인식 완료!");
+    openEditor(updatedExam);
+    editorNotice(`'${updatedExam.title}'의 답칸·연결점만 재인식했습니다. (정답과 제출된 학생 데이터는 그대로 보존됩니다.) 확인 후 '저장 · QR 만들기'를 눌러 저장하세요.`);
+  } catch (err) {
+    alert("답칸 재인식 중 오류가 발생했습니다: " + err.message);
+  } finally {
+    hideLoadingProgress();
+  }
+}
+
+document.getElementById("reparseExamBtn")?.addEventListener("click", openReparseExamModal);
+document.getElementById("reparseFromFileBtn")?.addEventListener("click", () => document.getElementById("reparseFileInput")?.click());
+document.getElementById("reparseFileInput")?.addEventListener("change", () => {
+  const inp = document.getElementById("reparseFileInput");
+  if (inp?.files?.length) reparseExistingExamFromFiles(inp.files);
+  if (inp) inp.value = "";
+});
+document.getElementById("reparseOverlayOnlyBtn")?.addEventListener("click", reparseExistingExamOverlaysOnly);
+document.getElementById("reparseExamModal")?.addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) closeReparseExamModal();
 });
 
 let loadingCreepTimer = null;
