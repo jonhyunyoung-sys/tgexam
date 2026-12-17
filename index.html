@@ -345,6 +345,33 @@
   @media (max-width: 640px) {
     .info-grid { grid-template-columns: repeat(3, 1fr); }
   }
+  /* Student Worksheet Overlay Mode */
+  .ws-jump-bar { display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 14px; }
+  .ws-jump-pill { min-width:36px;height:36px;padding:0 9px;border-radius:999px;border:1.5px solid var(--border);background:#fff;color:var(--navy);font:inherit;font-size:.88rem;font-weight:800;cursor:pointer; }
+  .ws-jump-pill.answered { background:#dcfce7;border-color:#16a34a;color:#166534; }
+  .ws-page-wrap { position:relative;width:100%;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 16px rgba(15,23,42,.1);overflow:hidden;margin-bottom:16px;container-type:inline-size;user-select:none;-webkit-user-select:none; }
+  .ws-page-img { display:block;width:100%;height:auto;pointer-events:none; }
+  .ws-lines-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2; }
+  .ws-overlay-layer { position:absolute;inset:0;z-index:3; }
+  .ws-slot { position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center; }
+  #examBody .ws-slot-input,#examBody .ws-slot-select,#examBody .ws-slot-textarea { width:100%;height:100%;min-height:0;padding:1px 5px;font-size:clamp(11px,1.75cqi,16px);font-weight:700;color:#1e3a8a;background:rgba(239,246,255,.88);border:1.5px solid rgba(37,99,235,.72);border-radius:5px;outline:none;box-sizing:border-box;font-family:inherit;line-height:1.25;margin:0; }
+  #examBody .ws-slot-textarea { resize:none;padding:3px 6px;line-height:1.35; }
+  #examBody .ws-slot-input:focus,#examBody .ws-slot-select:focus,#examBody .ws-slot-textarea:focus { background:#fff;border-color:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.22);z-index:8; }
+  #examBody .ws-slot-input.has-val,#examBody .ws-slot-textarea.has-val,#examBody .ws-slot-select.has-val { background:rgba(220,252,231,.86);border-color:#16a34a;color:#14532d; }
+  .ws-slot-choice { position:relative;width:100%;height:100%;border-radius:999px;border:2px solid rgba(37,99,235,.55);background:rgba(255,255,255,.32);cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:clamp(11px,1.6cqi,15px);color:transparent;padding:0;transition:all .12s; }
+  .ws-slot-choice::after { content:"";position:absolute;inset:-6px; }
+  .ws-slot-choice.selected { background:rgba(37,99,235,.86);border-color:#1e40af;color:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.28); }
+  .ws-slot-ox { display:flex;width:100%;height:100%;gap:3px;align-items:stretch; }
+  .ws-slot-ox-btn { flex:1;border:1.5px solid rgba(37,99,235,.6);border-radius:6px;background:rgba(255,255,255,.9);font-weight:900;font-size:clamp(11px,1.6cqi,15px);color:var(--navy);cursor:pointer;padding:0;font-family:inherit; }
+  .ws-slot-ox-btn.selected { background:#16a34a;border-color:#15803d;color:#fff; }
+  .ws-dot-btn { position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:999px;border:2.5px solid #2563eb;background:rgba(255,255,255,.9);cursor:pointer;z-index:6;touch-action:none;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.22); }
+  .ws-dot-btn::after { content:"";position:absolute;inset:-10px; }
+  .ws-dot-btn.active { background:#2563eb;box-shadow:0 0 0 5px rgba(37,99,235,.28);transform:translate(-50%,-50%) scale(1.18); }
+  .ws-dot-btn.connected { background:#16a34a;border-color:#15803d; }
+  .ws-match-bar { position:absolute;z-index:9;display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.95);border:1px solid #93c5fd;border-radius:8px;padding:3px 7px;box-shadow:0 2px 8px rgba(15,23,42,.12); }
+  .ws-match-bar button { border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;color:var(--navy);font-family:inherit; }
+  .ws-pulse { animation:wsPulse 1s ease; }
+  @keyframes wsPulse { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.7); } 70% { box-shadow:0 0 0 12px rgba(37,99,235,0); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
 </style>
 </head>
 <body>
@@ -914,7 +941,7 @@ function refreshQuestionPagerUi() {
   const viewport = document.getElementById("examViewport");
   const body = document.getElementById("examBody");
   const total = renderedCardGroups.length;
-  const isCards = !EXAM || EXAM.mode !== "omr_pages";
+  const isCards = !EXAM || (EXAM.mode !== "omr_pages" && EXAM.mode !== "worksheet_overlay");
   if (!isCards || !total) {
     if (bar) bar.hidden = true;
     if (bottom) bottom.hidden = true;
@@ -991,6 +1018,7 @@ function updateProgress() {
   const cnt = EXAM.questions.filter(questionAnswered).length;
   document.getElementById("progressPill").textContent = `응답: ${cnt} / ${EXAM.questions.length}`;
   refreshQuestionPagerUi();
+  if (typeof syncWsStudentJumpBar === "function") syncWsStudentJumpBar();
 }
 
 function pickChoice(qNum, val, origVals, isMulti, prefix) {
@@ -1389,6 +1417,417 @@ function resetRestoredDraft() {
   setSubmitStatus("");
 }
 
+let wsStuMatchActive = null;
+let wsStuMatchDrag = null;
+let wsStuSuppressClickUntil = 0;
+
+function wsStudentMatchingGroups() {
+  const qs = EXAM?.questions || [];
+  const groups = [];
+  const visited = new Set();
+  for (let i = 0; i < qs.length; i++) {
+    const q = qs[i];
+    if (q.type !== "matching" || visited.has(i) || !q.overlay?.matching) continue;
+    const grp = [q];
+    visited.add(i);
+    for (let j = i + 1; j < qs.length; j++) {
+      const next = qs[j];
+      if (next.type !== "matching" || !next.overlay?.matching) break;
+      if ((next.overlay.matching.targets || []).length > 0) break;
+      if ((next.response_items || []).length !== (q.response_items || []).length) break;
+      if ((next.choices || []).length !== (q.choices || []).length) break;
+      grp.push(next);
+      visited.add(j);
+    }
+    groups.push({ groupIdx: groups.length, questions: grp, page: q.overlay.matching.page || 1 });
+  }
+  return groups;
+}
+
+function syncWsStudentJumpBar() {
+  if (!EXAM || EXAM.mode !== "worksheet_overlay") return;
+  (EXAM.questions || []).forEach((q) => {
+    const el = document.getElementById(`ws-stu-jpill-${q.num}`);
+    if (el?.classList) el.classList.toggle("answered", questionAnswered(q));
+  });
+}
+
+function wsStudentJumpTo(qNum) {
+  const el = document.getElementById(`ws-stu-slot-${qNum}-0`) || document.getElementById(`ws-stu-src-${qNum}`) || document.getElementById(`ws-stu-fb-${qNum}`);
+  if (el && typeof el.scrollIntoView === "function") {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList?.add?.("ws-pulse");
+    setTimeout(() => el.classList?.remove?.("ws-pulse"), 950);
+    el.querySelector?.("input,textarea,select,button")?.focus?.();
+  }
+}
+
+function wsStudentToggleChoice(qNum, optIdx) {
+  if (examSubmitted) return;
+  const q = (EXAM?.questions || []).find((item) => String(item.num) === String(qNum));
+  if (!q) return;
+  const val = String((optIdx >= 0 ? optIdx : 0) + 1);
+  const key = String(q.num);
+  if (q.multi) {
+    const set = new Set((answers[key] || "").split(",").map((s) => s.trim()).filter(Boolean));
+    if (set.has(val)) set.delete(val);
+    else set.add(val);
+    answers[key] = Array.from(set).sort((a, b) => Number(a) - Number(b)).join(",");
+  } else {
+    answers[key] = answers[key] === val ? "" : val;
+  }
+  const activeSet = new Set((answers[key] || "").split(",").map((s) => s.trim()).filter(Boolean));
+  (q.overlay?.slots || []).forEach((s) => {
+    if (s.kind === "choice") {
+      document.getElementById(`ws-stu-ch-${q.num}-${s.option}`)?.classList?.toggle?.("selected", activeSet.has(String(s.option + 1)));
+    }
+  });
+  updateProgress();
+  saveExamDraft();
+}
+
+function wsStudentSetOx(qNum, partIdx, val) {
+  if (examSubmitted) return;
+  const q = (EXAM?.questions || []).find((item) => String(item.num) === String(qNum));
+  if (!q) return;
+  if (isStructuredQuestion(q)) {
+    setResponsePart(q.num, partIdx, val, true);
+  } else {
+    answers[String(q.num)] = answers[String(q.num)] === val ? "" : val;
+    updateProgress();
+    saveExamDraft();
+  }
+  const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[partIdx] || "") : (answers[String(q.num)] || "");
+  const opts = q.type === "ox" ? (q.choices || ["O", "X"]) : (q.response_items?.[partIdx]?.choices || ["O", "X"]);
+  opts.forEach((v, oi) => {
+    document.getElementById(`ws-stu-ox-${q.num}-${partIdx}-${oi}`)?.classList?.toggle?.("selected", cur === v);
+    document.getElementById(`ws-stu-oxopt-${q.num}-${partIdx}-${oi}`)?.classList?.toggle?.("selected", cur === v);
+  });
+}
+
+function wsStudentSetText(qNum, partIdx, val, el) {
+  if (examSubmitted) return;
+  const q = (EXAM?.questions || []).find((item) => String(item.num) === String(qNum));
+  if (!q) return;
+  if (isStructuredQuestion(q)) {
+    setResponsePart(q.num, partIdx, val, false);
+  } else {
+    setShort(q.num, val);
+  }
+  if (el?.classList) el.classList.toggle("has-val", Boolean(String(val).trim()));
+}
+
+function syncWsStudentMatchingSvg(pageNum) {
+  const svg = document.getElementById(`ws-stu-svg-${pageNum}`);
+  if (!svg) return;
+  const groups = wsStudentMatchingGroups().filter((g) => g.page === pageNum);
+  let paths = "";
+  groups.forEach((grp) => {
+    const firstQ = grp.questions[0];
+    const targets = firstQ.overlay?.matching?.targets || [];
+    const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+    const nodeColor = (col, idx) => {
+      if (col === 0) return matchingColors[idx % matchingColors.length];
+      for (let r = 0; r < grp.questions.length; r++) {
+        let cur = r;
+        for (let s = 0; s < col; s++) cur = chain.state.edges[s]?.[cur];
+        if (cur === idx) return matchingColors[r % matchingColors.length];
+      }
+      return matchingColors[idx % matchingColors.length];
+    };
+    chain.state.edges.forEach((edges, st) => {
+      Object.entries(edges || {}).forEach(([fromStr, to]) => {
+        const from = Number(fromStr);
+        let a = null;
+        if (st === 0) a = grp.questions[from]?.overlay?.matching?.source;
+        else {
+          const tPt = targets[st - 1]?.[from];
+          a = tPt ? { x: Number.isFinite(tPt.outX) ? tPt.outX : tPt.x, y: Number.isFinite(tPt.outY) ? tPt.outY : tPt.y } : null;
+        }
+        const b = targets[st]?.[to];
+        if (!a || !b) return;
+        const color = nodeColor(st, from);
+        paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="${color}" stroke-width="3.5" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" />`;
+      });
+    });
+    if (wsStuMatchDrag && wsStuMatchDrag.groupIdx === grp.groupIdx && wsStuMatchDrag.moved) {
+      const d = wsStuMatchDrag;
+      let a = null;
+      if (d.col === 0) a = grp.questions[d.idx]?.overlay?.matching?.source;
+      else {
+        const pt = targets[d.col - 1]?.[d.idx];
+        a = pt ? (d.role === "out" && Number.isFinite(pt.outX) ? { x: pt.outX, y: pt.outY } : { x: pt.x, y: pt.y }) : null;
+      }
+      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${d.x * 10} ${d.y * 10}" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 5" fill="none" vector-effect="non-scaling-stroke" />`;
+    }
+  });
+  svg.innerHTML = paths;
+}
+
+function wsStudentCommitMatch(grp, chain) {
+  matchingChainCommit(chain, (item, values) => {
+    answers[String(item.num)] = JSON.stringify(values);
+  });
+  updateProgress();
+  saveExamDraft();
+  renderQuestions();
+}
+
+function wsStudentDotDown(event, groupIdx, col, idx, pageNum, role = "") {
+  if (examSubmitted || event.button > 0) return;
+  const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
+  if (!wrap) return;
+  event.preventDefault();
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  const rect = wrap.getBoundingClientRect();
+  wsStuMatchDrag = {
+    groupIdx, col, idx, pageNum, role, pointerId: event.pointerId,
+    startX: event.clientX, startY: event.clientY,
+    x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+    y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+    moved: false,
+  };
+}
+
+function wsStudentDotClick(groupIdx, col, idx, pageNum, role = "") {
+  if (examSubmitted || Date.now() < wsStuSuppressClickUntil) return;
+  const grp = wsStudentMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  if (!wsStuMatchActive || wsStuMatchActive.groupIdx !== groupIdx) {
+    wsStuMatchActive = { groupIdx, col, idx, role };
+    syncWsStudentDotUi(grp);
+    return;
+  }
+  if (wsStuMatchActive.col === col && wsStuMatchActive.idx === idx) {
+    return; // Never erase on re-tap
+  }
+  if (Math.abs(wsStuMatchActive.col - col) === 1) {
+    const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+    if (matchingChainConnect(chain, { col: wsStuMatchActive.col, index: wsStuMatchActive.idx }, { col, index: idx })) {
+      wsStuMatchActive = null;
+      wsStudentCommitMatch(grp, chain);
+      return;
+    }
+  }
+  wsStuMatchActive = { groupIdx, col, idx, role };
+  syncWsStudentDotUi(grp);
+}
+
+function syncWsStudentDotUi(grp) {
+  grp.questions.forEach((q, r) => {
+    const el = document.getElementById(`ws-stu-src-${q.num}`);
+    if (el?.classList) el.classList.toggle("active", Boolean(wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 && wsStuMatchActive.idx === r));
+  });
+}
+
+function wsStudentClearRow(groupIdx, rIdx) {
+  if (examSubmitted) return;
+  const grp = wsStudentMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp || !grp.questions[rIdx]) return;
+  const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+  const next = chain.state.edges[0]?.[rIdx];
+  delete chain.state.edges[0][rIdx];
+  if (Number.isInteger(next) && !Object.values(chain.state.edges[0] || {}).includes(next) && chain.state.edges[1]) {
+    delete chain.state.edges[1][next];
+  }
+  wsStuMatchActive = null;
+  wsStudentCommitMatch(grp, chain);
+}
+
+function wsStudentClearGroup(groupIdx) {
+  if (examSubmitted) return;
+  const grp = wsStudentMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  grp.questions.forEach((q) => {
+    answers[String(q.num)] = JSON.stringify((q.response_items || []).map(() => ""));
+  });
+  wsStuMatchActive = null;
+  updateProgress();
+  saveExamDraft();
+  renderQuestions();
+}
+
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("pointermove", (event) => {
+    if (!wsStuMatchDrag || event.pointerId !== wsStuMatchDrag.pointerId) return;
+    const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${wsStuMatchDrag.pageNum}"]`);
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    wsStuMatchDrag.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    wsStuMatchDrag.y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+    if (Math.hypot(event.clientX - wsStuMatchDrag.startX, event.clientY - wsStuMatchDrag.startY) > 5) wsStuMatchDrag.moved = true;
+    syncWsStudentMatchingSvg(wsStuMatchDrag.pageNum);
+  });
+  const endWsStudentDrag = (event) => {
+    if (!wsStuMatchDrag || event.pointerId !== wsStuMatchDrag.pointerId) return;
+    const d = wsStuMatchDrag;
+    wsStuMatchDrag = null;
+    if (d.moved && !examSubmitted) {
+      wsStuSuppressClickUntil = Date.now() + 250;
+      const grp = wsStudentMatchingGroups().find((g) => g.groupIdx === d.groupIdx);
+      const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${d.pageNum}"]`);
+      if (grp && wrap) {
+        const rect = wrap.getBoundingClientRect();
+        const dropX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+        const dropY = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+        const targets = grp.questions[0].overlay?.matching?.targets || [];
+        const candidates = [];
+        grp.questions.forEach((q, r) => {
+          const s = q.overlay?.matching?.source;
+          if (s) candidates.push({ col: 0, idx: r, x: s.x, y: s.y });
+        });
+        targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+          if (!pt) return;
+          candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y });
+          if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY });
+        }));
+        let best = null, bestDist = 4.8;
+        for (const c of candidates) {
+          if (Math.abs(c.col - d.col) !== 1) continue;
+          const dist = Math.hypot(c.x - dropX, c.y - dropY);
+          if (dist < bestDist) { bestDist = dist; best = c; }
+        }
+        if (best) {
+          const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+          if (matchingChainConnect(chain, { col: d.col, index: d.idx }, { col: best.col, index: best.idx })) {
+            wsStuMatchActive = null;
+            wsStudentCommitMatch(grp, chain);
+            return;
+          }
+        }
+      }
+    }
+    syncWsStudentMatchingSvg(d.pageNum);
+  };
+  document.addEventListener("pointerup", endWsStudentDrag);
+  document.addEventListener("pointercancel", endWsStudentDrag);
+}
+
+function renderWorksheetOverlayQuestions(body) {
+  displayQuestions = EXAM.questions.map((q) => ({ ...q, _dispNum: q.num }));
+  const jumpCard = document.createElement("section");
+  jumpCard.className = "card ws-jump-bar";
+  jumpCard.innerHTML = `<strong style="color:var(--navy);font-size:.9rem;margin-right:4px;">문항 이동</strong>` +
+    displayQuestions.map((q) => `<button type="button" id="ws-stu-jpill-${q.num}" class="ws-jump-pill ${questionAnswered(q) ? "answered" : ""}" onclick="wsStudentJumpTo('${escapeHtml(q.num)}')">${escapeHtml(q.source_label || q.num)}</button>`).join("");
+  body.appendChild(jumpCard);
+
+  const groups = wsStudentMatchingGroups();
+  const hasOverlay = new Set();
+
+  EXAM.page_images.forEach((imgUrl, pi) => {
+    const pageNum = pi + 1;
+    let layerHtml = "";
+
+    displayQuestions.forEach((q) => {
+      const slots = q.overlay?.slots || [];
+      slots.forEach((s, si) => {
+        if ((s.page || 1) !== pageNum) return;
+        hasOverlay.add(String(q.num));
+        const style = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;`;
+        let ctrl = "";
+        const argNum = escapeHtml(JSON.stringify(String(q.num)));
+        if (s.kind === "choice") {
+          const val = String((s.option >= 0 ? s.option : 0) + 1);
+          const picked = new Set(String(answers[String(q.num)] || "").split(",").map((v) => v.trim()).filter(Boolean));
+          ctrl = `<button type="button" id="ws-stu-ch-${q.num}-${s.option}" class="ws-slot-choice ${picked.has(val) ? "selected" : ""}" onclick="wsStudentToggleChoice(${argNum},${s.option})" aria-label="${escapeHtml(q.num)}번 ${escapeHtml(optionLabel(q, s.option))}">✓</button>`;
+        } else if (s.kind === "ox_option") {
+          const val = q.choices?.[s.option] || (s.option === 0 ? "O" : "X");
+          const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[s.part] || "") : (answers[String(q.num)] || "");
+          ctrl = `<button type="button" id="ws-stu-oxopt-${q.num}-${s.part}-${s.option}" class="ws-slot-choice ${cur === val ? "selected" : ""}" onclick="wsStudentSetOx(${argNum},${s.part},${escapeHtml(JSON.stringify(val))})" aria-label="${escapeHtml(q.num)}번 ${escapeHtml(val)}">${escapeHtml(val)}</button>`;
+        } else if (s.kind === "ox") {
+          const opts = q.type === "ox" ? (q.choices || ["O", "X"]) : (q.response_items?.[s.part]?.choices || ["O", "X"]);
+          const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[s.part] || "") : (answers[String(q.num)] || "");
+          ctrl = `<div class="ws-slot-ox">${opts.map((v, oi) => `<button type="button" id="ws-stu-ox-${q.num}-${s.part}-${oi}" class="ws-slot-ox-btn ${cur === v ? "selected" : ""}" onclick="wsStudentSetOx(${argNum},${s.part},${escapeHtml(JSON.stringify(v))})">${escapeHtml(v === "O" ? "○" : v === "X" ? "×" : v)}</button>`).join("")}</div>`;
+        } else if (s.kind === "select") {
+          const opts = q.response_items?.[s.part]?.choices || q.choices || [];
+          const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[s.part] || "") : (answers[String(q.num)] || "");
+          ctrl = `<select class="ws-slot-select ${cur ? "has-val" : ""}" aria-label="${escapeHtml(q.num)}번 선택" onchange="wsStudentSetText(${argNum},${s.part},this.value,this)"><option value="">선택</option>${opts.map((v) => `<option value="${escapeHtml(v)}" ${cur === v ? "selected" : ""}>${escapeHtml(v)}</option>`).join("")}</select>`;
+        } else if (s.kind === "textarea") {
+          const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[s.part] || "") : (answers[String(q.num)] || "");
+          ctrl = `<textarea class="ws-slot-textarea ${cur ? "has-val" : ""}" aria-label="${escapeHtml(q.num)}번 답 입력" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="답 입력" oninput="wsStudentSetText(${argNum},${s.part},this.value,this)">${escapeHtml(cur)}</textarea>`;
+        } else {
+          const cur = isStructuredQuestion(q) ? (readResponseParts(answers[String(q.num)])[s.part] || "") : (answers[String(q.num)] || "");
+          ctrl = `<input type="text" class="ws-slot-input ${cur ? "has-val" : ""}" value="${escapeHtml(cur)}" aria-label="${escapeHtml(q.num)}번 답 입력" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="입력" oninput="wsStudentSetText(${argNum},${s.part},this.value,this)" />`;
+        }
+        layerHtml += `<div id="ws-stu-slot-${q.num}-${si}" class="ws-slot" style="${style}">${ctrl}</div>`;
+      });
+    });
+
+    groups.forEach((grp) => {
+      if (grp.page !== pageNum) return;
+      grp.questions.forEach((q) => hasOverlay.add(String(q.num)));
+      const targets = grp.questions[0].overlay?.matching?.targets || [];
+      const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+      const allPts = [];
+      grp.questions.forEach((q, rIdx) => {
+        const src = q.overlay?.matching?.source;
+        if (!src) return;
+        allPts.push(src);
+        const isAct = wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 && wsStuMatchActive.idx === rIdx;
+        const isConn = Number.isInteger(chain.state.edges[0]?.[rIdx]);
+        layerHtml += `<button type="button" id="ws-stu-src-${q.num}" class="ws-dot-btn ${isAct ? "active" : isConn ? "connected" : ""}" style="left:${src.x}%;top:${src.y}%;" aria-label="${escapeHtml(q.num)}번 연결 시작" onpointerdown="wsStudentDotDown(event,${grp.groupIdx},0,${rIdx},${pageNum})" onclick="wsStudentDotClick(${grp.groupIdx},0,${rIdx},${pageNum})"></button>`;
+      });
+      targets.forEach((stTargets, st) => {
+        (stTargets || []).forEach((pt, ti) => {
+          if (!pt) return;
+          allPts.push(pt);
+          const actIn = wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === st + 1 && wsStuMatchActive.idx === ti;
+          const connIn = Object.values(chain.state.edges[st] || {}).includes(ti);
+          layerHtml += `<button type="button" id="ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-in" class="ws-dot-btn ${actIn ? "active" : connIn ? "connected" : ""}" style="left:${pt.x}%;top:${pt.y}%;" aria-label="${st + 1}단계 보기 ${ti + 1}" onpointerdown="wsStudentDotDown(event,${grp.groupIdx},${st + 1},${ti},${pageNum},'in')" onclick="wsStudentDotClick(${grp.groupIdx},${st + 1},${ti},${pageNum},'in')"></button>`;
+          if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+            allPts.push({ x: pt.outX, y: pt.outY });
+            const actOut = wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === st + 1 && wsStuMatchActive.idx === ti;
+            const connOut = Number.isInteger(chain.state.edges[st + 1]?.[ti]);
+            layerHtml += `<button type="button" id="ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-out" class="ws-dot-btn ${actOut ? "active" : connOut ? "connected" : ""}" style="left:${pt.outX}%;top:${pt.outY}%;" aria-label="${st + 1}단계 연결 ${ti + 1}" onpointerdown="wsStudentDotDown(event,${grp.groupIdx},${st + 1},${ti},${pageNum},'out')" onclick="wsStudentDotClick(${grp.groupIdx},${st + 1},${ti},${pageNum},'out')"></button>`;
+          }
+        });
+      });
+      if (allPts.length) {
+        const minY = Math.max(1, Math.min(...allPts.map((p) => p.y)) - 4.8);
+        const minX = Math.max(2, Math.min(...allPts.map((p) => p.x)));
+        const activeStudent = wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 ? grp.questions[wsStuMatchActive.idx] : null;
+        layerHtml += `<div class="ws-match-bar" style="left:${minX}%;top:${minY}%;">
+          ${activeStudent ? `<button type="button" onclick="wsStudentClearRow(${grp.groupIdx},${wsStuMatchActive.idx})">${escapeHtml(activeStudent.num)}번 지우기</button>` : `<span style="font-size:11px;font-weight:700;color:var(--muted);">점을 눌러 선 잇기</span>`}
+          <button type="button" onclick="wsStudentClearGroup(${grp.groupIdx})">모두 지우기</button>
+        </div>`;
+      }
+    });
+
+    const pageWrap = document.createElement("div");
+    pageWrap.className = "ws-page-wrap";
+    pageWrap.setAttribute?.("data-ws-page", String(pageNum));
+    pageWrap.innerHTML = `
+      <img class="ws-page-img" src="${escapeHtml(imgUrl)}" alt="시험지 ${pageNum}쪽" draggable="false" />
+      <svg class="ws-lines-svg" id="ws-stu-svg-${pageNum}" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+      <div class="ws-overlay-layer">${layerHtml}</div>
+    `;
+    body.appendChild(pageWrap);
+    syncWsStudentMatchingSvg(pageNum);
+  });
+
+  const missing = displayQuestions.filter((q) => !hasOverlay.has(String(q.num)));
+  if (missing.length) {
+    const fbCard = document.createElement("section");
+    fbCard.className = "card";
+    fbCard.innerHTML = `<h3 style="margin:0 0 8px;color:var(--navy);">추가 답안 입력</h3>` + missing.map((q) => {
+      if (isStructuredQuestion(q)) {
+        return `<div id="ws-stu-fb-${q.num}" class="omr-pad-row" style="display:block;"><strong>${escapeHtml(q.num)}번</strong>${structuredInputsHtml(q)}</div>`;
+      }
+      if (["short", "sentence"].includes(q.type)) {
+        const cur = answers[String(q.num)] || "";
+        return `<div id="ws-stu-fb-${q.num}" class="omr-pad-row"><strong>${escapeHtml(q.num)}번</strong><input type="text" class="short-input" value="${escapeHtml(cur)}" style="max-width:260px;margin:0;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="정답 입력" oninput="setShort('${escapeHtml(q.num)}', this.value)" /></div>`;
+      }
+      const pickedSet = new Set(String(answers[String(q.num)] || "").split(",").map((s) => s.trim()).filter(Boolean));
+      const pills = (q.choices || []).map((c, ci) => {
+        const val = String(ci + 1);
+        return `<button type="button" class="omr-pill ${pickedSet.has(val) ? "selected" : ""}" id="omr-${q.num}-${val}" onclick="pickChoice('${escapeHtml(q.num)}', '${val}', [${(q.choices || []).map((_, k) => `'${k + 1}'`).join(",")}], ${Boolean(q.multi)}, 'omr')">${escapeHtml(optionLabel(q, ci))}</button>`;
+      }).join("");
+      return `<div id="ws-stu-fb-${q.num}" class="omr-pad-row"><strong>${escapeHtml(q.num)}번</strong><div class="omr-pills">${pills}</div></div>`;
+    }).join("");
+    body.appendChild(fbCard);
+  }
+}
+
 function startExamSession() {
   const root = document.getElementById("mainRoot");
   if((EXAM.questions || []).some((q)=>isStructuredQuestion(q) && !q.response_items?.length)) {
@@ -1663,8 +2102,14 @@ async function init() {
 function renderQuestions() {
   const body = document.getElementById("examBody");
   matchingBoards.clear();matchingActive=null;matchingDrag=null;
+  wsStuMatchActive=null;wsStuMatchDrag=null;
   renderedCardGroups=[];
   body.innerHTML="";
+  if (EXAM.mode === "worksheet_overlay" && EXAM.page_images && EXAM.page_images.length) {
+    renderWorksheetOverlayQuestions(body);
+    refreshQuestionPagerUi();
+    return;
+  }
   if (EXAM.mode === "omr_pages" && EXAM.page_images && EXAM.page_images.length) {
     displayQuestions = EXAM.questions.map((q) => ({ ...q, _dispNum: q.num }));
     const pagesCard = document.createElement("section");

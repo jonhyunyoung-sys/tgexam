@@ -23,8 +23,9 @@ function buildSafeExam_(exam) {
       passage: imageMode ? "" : (q.passage || ""),
       choices: q.choices || [],
       choice_labels: Array.isArray(q.choice_labels) ? q.choice_labels.slice(0, (q.choices || []).length).map(String) : [],
-      images: q.images || [],
+      images: (exam.mode === "worksheet_overlay" && Array.isArray(exam.page_images) && exam.page_images.length) ? [] : (q.images || []),
       matching_layout: cleanMatchingLayout_(q.matching_layout),
+      overlay: cleanOverlayLayout_(q.overlay),
       response_items: (Array.isArray(q.response_items) ? q.response_items : []).map(function (item) {
         return { label: String(item.label || "답"), text: String(item.text || ""), type: ["choice","short","sentence","ox"].indexOf(item.type)>=0?item.type:"", choices: Array.isArray(item.choices) ? item.choices.map(String) : [],choice_labels:Array.isArray(item.choice_labels)?item.choice_labels.map(String):[] };
       }),
@@ -35,7 +36,7 @@ function buildSafeExam_(exam) {
   var scoreMode = exam.score_mode || (exam.show_score_to_student === false ? "none" : "full");
   return {
     id: exam.id,
-    question_schema: 8,
+    question_schema: 9,
     title: exam.title,
     owner_name: exam.owner_name || "",
     mode: exam.mode || "cards",
@@ -54,7 +55,7 @@ function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
     if (action === "ping") {
-      return jsonOut({ ok: true, question_schema: 8, message: "웹 버전 Apps Script 연결 성공" });
+      return jsonOut({ ok: true, question_schema: 9, message: "웹 버전 Apps Script 연결 성공" });
     }
     if (action === "get_exam") {
       var examId = (e.parameter.id || "").trim();
@@ -105,7 +106,7 @@ function doPost(e) {
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
     var payload = JSON.parse(raw);
     var action = payload.action || "";
-    if (action === "capabilities") return jsonOut({ ok: true, question_schema: 8 });
+    if (action === "capabilities") return jsonOut({ ok: true, question_schema: 9 });
 
     // --- 교사 인증 ---
     if (action === "register") {
@@ -1506,4 +1507,54 @@ function cleanMatchingLayout_(layout) {
   if(!layout || typeof layout!=="object")return null;
   function point(p) {return p && typeof p.x==="number" && isFinite(p.x) && typeof p.y==="number" && isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:null;}
   return {chain:layout.chain===true,direction:layout.direction==="vertical"?"vertical":"horizontal",sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(function(items){return Array.isArray(items)?items.slice(0,30).map(point):[];}):[]};
+}
+
+function cleanOverlayLayout_(overlay) {
+  if (!overlay || typeof overlay !== "object") return null;
+  var clamp = function (v, lo, hi, fallback) {
+    var n = Number(v);
+    return isFinite(n) ? Math.round(Math.max(lo, Math.min(hi, n)) * 100) / 100 : fallback;
+  };
+  var allowedKinds = ["text", "textarea", "select", "choice", "ox", "ox_option"];
+  var slots = Array.isArray(overlay.slots) ? overlay.slots.slice(0, 60).map(function (s) {
+    if (!s || typeof s !== "object") return null;
+    var kind = allowedKinds.indexOf(s.kind) >= 0 ? s.kind : "text";
+    var partNum = Number(s.part);
+    var optNum = Number(s.option);
+    return {
+      page: Math.max(1, Math.min(50, Math.round(Number(s.page) || 1))),
+      x: clamp(s.x, 0, 99, 10),
+      y: clamp(s.y, 0, 99, 10),
+      w: clamp(s.w, 1.5, 100, 12),
+      h: clamp(s.h, 1.5, 100, 4),
+      kind: kind,
+      part: (isFinite(partNum) && partNum >= 0) ? Math.floor(partNum) : 0,
+      option: isFinite(optNum) ? Math.max(-1, Math.min(30, Math.floor(optNum))) : -1
+    };
+  }).filter(Boolean) : [];
+  var matching = null;
+  if (overlay.matching && typeof overlay.matching === "object") {
+    var pt = function (p) {
+      if (!p || typeof p.x !== "number" || !isFinite(p.x) || typeof p.y !== "number" || !isFinite(p.y)) return null;
+      return { x: clamp(p.x, 1, 99, 50), y: clamp(p.y, 1, 99, 50) };
+    };
+    var ptOut = function (p) {
+      var base = pt(p);
+      if (!base) return null;
+      if (typeof p.outX === "number" && isFinite(p.outX) && typeof p.outY === "number" && isFinite(p.outY)) {
+        base.outX = clamp(p.outX, 1, 99, base.x);
+        base.outY = clamp(p.outY, 1, 99, base.y);
+      }
+      return base;
+    };
+    matching = {
+      page: Math.max(1, Math.min(50, Math.round(Number(overlay.matching.page) || 1))),
+      source: pt(overlay.matching.source),
+      targets: Array.isArray(overlay.matching.targets) ? overlay.matching.targets.slice(0, 10).map(function (stage) {
+        return Array.isArray(stage) ? stage.slice(0, 30).map(ptOut) : [];
+      }) : []
+    };
+  }
+  if (!slots.length && !matching) return null;
+  return { slots: slots, matching: matching };
 }

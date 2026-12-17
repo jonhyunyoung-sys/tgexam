@@ -245,6 +245,52 @@
     .question-type-grid {grid-template-columns:minmax(0,1fr);}
     .preview-modal { max-height:94dvh; }.preview-header { padding:12px; }.preview-body { padding:12px; }
   }
+  /* Worksheet overlay editor styles */
+  .ws-editor-toolbar { position:sticky;top:6px;z-index:30;background:#fff;border:1.5px solid #93c5fd;border-radius:12px;padding:10px 12px;margin:10px 0 14px;box-shadow:0 4px 14px rgba(15,23,42,.08);display:flex;flex-direction:column;gap:8px; }
+  .ws-toolbar-row { display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between; }
+  .ws-seg-group { display:inline-flex;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;background:#f1f5f9; }
+  .ws-seg-btn { border:0;background:transparent;padding:8px 14px;font-weight:800;font-size:.9rem;cursor:pointer;color:var(--slate);min-height:42px; }
+  .ws-seg-btn.active { background:var(--blue);color:#fff; }
+  .ws-q-pills { display:flex;gap:5px;flex-wrap:wrap;align-items:center; }
+  .ws-q-pill { min-width:34px;height:34px;padding:0 8px;border-radius:999px;border:1.5px solid var(--border);background:#fff;font-weight:800;font-size:.82rem;cursor:pointer;color:var(--navy); }
+  .ws-q-pill.done { background:#dcfce7;border-color:#16a34a;color:#166534; }
+  .ws-q-pill.missing { background:#fff7ed;border-color:#ea580c;color:#9a3412; }
+  .ws-q-pill.selected { outline:3px solid #2563eb;outline-offset:1px; }
+  .ws-layout-bar { display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 10px;background:#eff6ff;border-radius:8px;font-size:.86rem; }
+  .ws-layout-bar .btn-sm { min-height:36px;padding:5px 10px;font-size:.84rem; }
+  .ws-pages-scroll { overflow:auto;background:#e2e8f0;padding:14px;border-radius:12px;border:1px solid var(--border); }
+  .ws-page-stage { margin:0 auto 18px;max-width:100%;transition:width .12s ease; }
+  .ws-page-wrap { position:relative;width:100%;background:#fff;border-radius:8px;box-shadow:0 4px 16px rgba(15,23,42,.15);overflow:hidden;container-type:inline-size;user-select:none; }
+  .ws-page-img { display:block;width:100%;height:auto;pointer-events:none; }
+  .ws-lines-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2; }
+  .ws-overlay-layer { position:absolute;inset:0;z-index:3; }
+  .ws-slot { position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center; }
+  .ws-slot-input,.ws-slot-select,.ws-slot-textarea { width:100%;height:100%;min-height:0!important;padding:1px 5px!important;font-size:clamp(11px,1.7cqi,16px)!important;font-weight:700;color:#1e3a8a;background:rgba(239,246,255,.86);border:1.5px solid rgba(37,99,235,.72);border-radius:5px;outline:none;box-sizing:border-box;line-height:1.25!important; }
+  .ws-slot-textarea { resize:none;padding:3px 6px!important;line-height:1.35!important; }
+  .ws-slot-input:focus,.ws-slot-select:focus,.ws-slot-textarea:focus { background:#fff;border-color:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.22);z-index:8; }
+  .ws-slot-input.has-val,.ws-slot-textarea.has-val,.ws-slot-select.has-val { background:rgba(220,252,231,.82);border-color:#16a34a;color:#14532d; }
+  .ws-slot-choice { width:100%;height:100%;border-radius:999px;border:2px solid rgba(37,99,235,.55);background:rgba(255,255,255,.35);cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:clamp(11px,1.6cqi,15px);color:transparent;padding:0;transition:all .12s; }
+  .ws-slot-choice:hover { background:rgba(219,234,254,.65);border-color:#2563eb; }
+  .ws-slot-choice.selected { background:rgba(37,99,235,.85);border-color:#1e40af;color:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.28); }
+  .ws-slot-ox { display:flex;width:100%;height:100%;gap:3px;align-items:stretch; }
+  .ws-slot-ox-btn { flex:1;border:1.5px solid rgba(37,99,235,.6);border-radius:6px;background:rgba(255,255,255,.88);font-weight:900;font-size:clamp(11px,1.6cqi,15px);color:var(--navy);cursor:pointer;padding:0;min-height:0!important; }
+  .ws-slot-ox-btn.selected { background:#16a34a;border-color:#15803d;color:#fff; }
+  .ws-slot-gear { position:absolute;top:-11px;right:-11px;width:22px;height:22px;border-radius:999px;border:1px solid #94a3b8;background:#fff;color:#334155;font-size:12px;line-height:1;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .12s;z-index:10;box-shadow:0 2px 5px rgba(0,0,0,.15);padding:0;min-height:0!important; }
+  .ws-slot:hover .ws-slot-gear,.ws-slot.is-selected .ws-slot-gear,.ws-slot-gear:focus-visible { opacity:1; }
+  .ws-dot-btn { position:absolute;width:24px;height:24px;transform:translate(-50%,-50%);border-radius:999px;border:2.5px solid #2563eb;background:rgba(255,255,255,.88);cursor:pointer;z-index:6;touch-action:none;padding:0;min-height:0!important;box-shadow:0 1px 4px rgba(0,0,0,.22); }
+  .ws-dot-btn.active { background:#2563eb;box-shadow:0 0 0 5px rgba(37,99,235,.28);transform:translate(-50%,-50%) scale(1.18); }
+  .ws-dot-btn.connected { background:#16a34a;border-color:#15803d; }
+  .ws-match-bar { position:absolute;z-index:9;display:flex;gap:4px;align-items:center;background:rgba(255,255,255,.94);border:1px solid #93c5fd;border-radius:8px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,.12); }
+  .ws-match-bar button { border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;min-height:0!important;color:var(--navy); }
+  .ws-slot-edit { position:absolute;box-sizing:border-box;border:2px dashed #2563eb;background:rgba(37,99,235,.14);border-radius:6px;cursor:move;touch-action:none;z-index:5;display:flex;align-items:flex-start;justify-content:flex-start; }
+  .ws-slot-edit.selected { border-style:solid;border-color:#ea580c;background:rgba(234,88,12,.18);z-index:9;box-shadow:0 0 0 3px rgba(234,88,12,.22); }
+  .ws-slot-badge { background:#1e3a8a;color:#fff;font-size:11px;font-weight:800;padding:1px 5px;border-radius:4px;line-height:1.25;pointer-events:none;white-space:nowrap; }
+  .ws-slot-edit.selected .ws-slot-badge { background:#ea580c; }
+  .ws-resize-handle { position:absolute;right:-6px;bottom:-6px;width:16px;height:16px;border-radius:4px;background:#ea580c;border:2px solid #fff;cursor:nwse-resize;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.3); }
+  .ws-dot-edit { position:absolute;transform:translate(-50%,-50%);min-width:28px;height:26px;padding:0 5px;border-radius:999px;border:2px solid #fff;background:#7c3aed;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;z-index:8;box-shadow:0 2px 6px rgba(0,0,0,.28);white-space:nowrap; }
+  .ws-dot-edit.selected { background:#ea580c;transform:translate(-50%,-50%) scale(1.12);z-index:10; }
+  .ws-pulse { animation:wsPulse 1s ease; }
+  @keyframes wsPulse { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.7); } 70% { box-shadow:0 0 0 12px rgba(37,99,235,0); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
 </style>
 </head>
 <body>
@@ -343,13 +389,19 @@
         <label>시험지 제목</label>
         <input id="edTitle" type="text" placeholder="예: 10단원 수행평가" />
       </div>
-      <div class="field" style="margin:0;min-width:200px;">
+      <div class="field" style="margin:0;min-width:220px;">
         <label>시험 방식</label>
-        <select id="edMode">
+        <select id="edMode" onchange="onEditorModeChange(this.value)">
+          <option value="worksheet_overlay">문제지 위에서 바로 풀기</option>
           <option value="cards">한 문제씩 보기</option>
           <option value="omr_pages">원본 그대로 보기</option>
         </select>
       </div>
+      <button type="button" class="btn btn-light btn-sm" id="toggleExtraSettingsBtn" onclick="const m=document.getElementById('extraSettingsMenu');m.open=!m.open;if(m.open)m.scrollIntoView({behavior:'smooth',block:'nearest'});" style="align-self:flex-end;">⚙ 세부 설정</button>
+    </div>
+
+    <details class="extra-settings" id="extraSettingsMenu"><summary>⚙ 시험 · 채점 · 원본 세부 설정 (결과 공개 · 시간 · 입장코드 · 일괄입력)</summary>
+    <div class="editor-bar">
       <div class="field" style="margin:0;min-width:210px;">
         <label>제출 후 결과 공개</label>
         <select id="edScoreMode">
@@ -359,10 +411,6 @@
         </select>
         <div style="font-size:.82rem;color:var(--muted);margin-top:4px;max-width:300px;line-height:1.45;">동시 시험 중 정답 유출을 막으려면 ‘점수만 공개’ 또는 ‘공개하지 않음’으로 운영하고, 모든 학생 제출 후 ‘점수·정답·해설 공개’로 변경하세요.</div>
       </div>
-    </div>
-
-    <details class="extra-settings"><summary>시험 설정 · 시간과 입장 코드</summary>
-    <div class="editor-bar">
       <div class="field" style="margin:0;min-width:155px;">
         <label>⏱ 제한 시간 (분, 0=무제한)</label>
         <input id="edTimeLimit" type="number" min="0" max="180" step="1" value="0" placeholder="0" />
@@ -384,20 +432,16 @@
       </div>
       <div id="edAwayPolicyNote" style="font-size:.82rem;color:var(--muted);align-self:center;max-width:340px;line-height:1.45;"></div>
     </div>
-    </details>
 
-    <div id="pagePreviewWrap" style="display:none;">
+    <div id="pagePreviewWrap" style="display:none;margin-top:8px;">
       <div style="font-size:.95rem;font-weight:700;color:var(--muted);">원본 시험지 페이지 미리보기</div>
       <div class="page-preview-strip" id="pagePreviewStrip"></div>
     </div>
 
-    <details class="extra-settings"><summary>문제 추가 · 원본 불러오기</summary>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;">
       <button type="button" class="btn btn-light btn-sm" onclick="openSourceQuestionBuilder()">✂️ 원본에서 새 문항 만들기</button>
       <label class="btn btn-light btn-sm" style="cursor:pointer;">원본 페이지 불러오기<input type="file" id="sourcePagesInput" accept=".hwp,.hwpx,.pdf,image/*" multiple style="display:none;" onchange="loadEditorSourcePages(this)" /></label>
     </div>
-    </details>
-    <details class="extra-settings"><summary>정답 한꺼번에 입력</summary>
     <div class="fast-answer-bar">
       <strong style="color:var(--navy);">정답 붙여넣기</strong>
       <textarea id="fastAnswersInput" rows="2" style="flex:1;min-width:220px;" placeholder="정답을 한꺼번에 붙여넣으세요. 예: 2, O/X, 1/3 또는 번호가 있는 정답지 1. ② 2. ③"></textarea>
@@ -408,6 +452,7 @@
 
     <div id="reviewSummary" class="review-summary" role="status"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;">
+      <button type="button" class="btn btn-light btn-sm" id="worksheetViewBtn" onclick="setEditorView('worksheet')" style="display:none;">📝 문제지 화면</button>
       <button type="button" class="btn btn-blue btn-sm" id="answersViewBtn" onclick="setEditorView('answers')">정답표</button>
       <button type="button" class="btn btn-light btn-sm" id="reviewViewBtn" onclick="setEditorView('review')">내용 확인 필요</button>
       <button type="button" class="btn btn-light btn-sm" id="allViewBtn" onclick="setEditorView('all')">전체 문항 편집</button>
@@ -539,6 +584,17 @@
         <button type="button" class="btn btn-primary btn-sm" id="applyCropBtn" disabled>✂️ 선택 영역 이 문항에 넣기</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Question Settings Modal for Worksheet Overlay -->
+<div class="modal-backdrop" id="slotSettingsModal">
+  <div class="modal" style="max-width:680px;width:96%;text-align:left;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+      <h2 id="slotSettingsTitle" style="margin:0;color:var(--navy);font-size:1.15rem;">⚙ 문항 세부 설정</h2>
+      <button type="button" class="btn btn-light btn-sm" onclick="closeSlotSettingsModal()">완료</button>
+    </div>
+    <div id="slotSettingsBody"></div>
   </div>
 </div>
 
@@ -736,6 +792,717 @@ function cleanMatchingLayout(layout) {
   if(!layout || typeof layout!=="object")return null;
   const point=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y)?{x:Math.max(13,Math.min(87,p.x)),y:Math.max(8,Math.min(92,p.y))}:null;
   return {chain:layout.chain===true,direction:layout.direction==="vertical"?"vertical":"horizontal",sources:Array.isArray(layout.sources)?layout.sources.slice(0,30).map(point):[],targets:Array.isArray(layout.targets)?layout.targets.slice(0,30).map(items=>Array.isArray(items)?items.slice(0,30).map(point):[]):[]};
+}
+
+function cleanOverlayLayout(overlay) {
+  if (!overlay || typeof overlay !== "object") return null;
+  const clamp = (v, lo, hi, fb) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(lo, Math.min(hi, n)) * 100) / 100 : fb; };
+  const allowedKinds = new Set(["text", "textarea", "select", "choice", "ox", "ox_option"]);
+  const slots = Array.isArray(overlay.slots) ? overlay.slots.slice(0, 60).map((s) => {
+    if (!s || typeof s !== "object") return null;
+    const partNum = Number(s.part);
+    const optNum = Number(s.option);
+    return {
+      page: Math.max(1, Math.min(50, Math.round(Number(s.page) || 1))),
+      x: clamp(s.x, 0, 99, 10),
+      y: clamp(s.y, 0, 99, 10),
+      w: clamp(s.w, 1.5, 100, 12),
+      h: clamp(s.h, 1.5, 100, 4),
+      kind: allowedKinds.has(s.kind) ? s.kind : "text",
+      part: (Number.isFinite(partNum) && partNum >= 0) ? Math.floor(partNum) : 0,
+      option: Number.isFinite(optNum) ? Math.max(-1, Math.min(30, Math.floor(optNum))) : -1,
+    };
+  }).filter(Boolean) : [];
+  let matching = null;
+  if (overlay.matching && typeof overlay.matching === "object") {
+    const pt = (p) => (p && typeof p.x === "number" && Number.isFinite(p.x) && typeof p.y === "number" && Number.isFinite(p.y))
+      ? { x: clamp(p.x, 1, 99, 50), y: clamp(p.y, 1, 99, 50) } : null;
+    const ptOut = (p) => {
+      const base = pt(p);
+      if (!base) return null;
+      if (typeof p.outX === "number" && Number.isFinite(p.outX) && typeof p.outY === "number" && Number.isFinite(p.outY)) {
+        base.outX = clamp(p.outX, 1, 99, base.x);
+        base.outY = clamp(p.outY, 1, 99, base.y);
+      }
+      return base;
+    };
+    matching = {
+      page: Math.max(1, Math.min(50, Math.round(Number(overlay.matching.page) || 1))),
+      source: pt(overlay.matching.source),
+      targets: Array.isArray(overlay.matching.targets) ? overlay.matching.targets.slice(0, 10).map((stage) =>
+        Array.isArray(stage) ? stage.slice(0, 30).map(ptOut) : []
+      ) : [],
+    };
+  }
+  if (!slots.length && !matching) return null;
+  return { slots, matching };
+}
+
+function svgToAnalysisCanvas(svgStr, maxWidth = 880) {
+  return new Promise((resolve) => {
+    if (!svgStr || typeof document === "undefined" || typeof Image === "undefined" || typeof URL === "undefined") return resolve(null);
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const baseW = img.naturalWidth || img.width || 794;
+        const baseH = img.naturalHeight || img.height || 1123;
+        const targetW = Math.min(maxWidth, Math.max(680, Math.round(baseW * 1.2)));
+        const targetH = Math.max(1, Math.round((baseH / Math.max(1, baseW)) * targetW));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas);
+      } catch (_) {
+        resolve(null);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+    img.src = url;
+  });
+}
+
+function dataUrlToCanvas(dataUrl, maxWidth = 880) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof document === "undefined" || typeof Image === "undefined") return resolve(null);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const baseW = img.naturalWidth || img.width || 800;
+        const baseH = img.naturalHeight || img.height || 1100;
+        const targetW = Math.min(maxWidth, baseW);
+        const targetH = Math.max(1, Math.round((baseH / Math.max(1, baseW)) * targetW));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        resolve(canvas);
+      } catch (_) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+function extractPageOverlayFeatures(canvas, textItems, pageW, pageH) {
+  const emptyResult = { cells: [], underlines: [], writingGroups: [], parens: [], circled: [], dots: [] };
+  if (!canvas || !canvas.width || !canvas.height) return emptyResult;
+  const srcW = canvas.width, srcH = canvas.height;
+  const scaleDown = srcW > 960 ? (920 / srcW) : 1;
+  const W = Math.max(60, Math.round(srcW * scaleDown));
+  const H = Math.max(60, Math.round(srcH * scaleDown));
+  let workCanvas = canvas;
+  if (scaleDown < 1 && typeof document !== "undefined") {
+    workCanvas = document.createElement("canvas");
+    workCanvas.width = W;
+    workCanvas.height = H;
+    const wctx = workCanvas.getContext("2d");
+    wctx.fillStyle = "#ffffff";
+    wctx.fillRect(0, 0, W, H);
+    wctx.drawImage(canvas, 0, 0, W, H);
+  }
+  const ctx = workCanvas.getContext("2d");
+  if (!ctx) return emptyResult;
+  const data = ctx.getImageData(0, 0, W, H).data;
+  const dark = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const o = i * 4;
+    dark[i] = (data[o] * 0.3 + data[o + 1] * 0.59 + data[o + 2] * 0.11) < 165 ? 1 : 0;
+  }
+
+  const refW = pageW || srcW;
+  const refH = pageH || srcH;
+  const sx = W / Math.max(1, refW);
+  const sy = H / Math.max(1, refH);
+  const runs = (textItems || []).map((it) => {
+    const rx0 = (it.x0 ?? it.x ?? 0) * sx;
+    const rx1 = (it.x1 ?? ((it.x ?? 0) + (it.w ?? 0))) * sx;
+    const ry0 = (it.y0 ?? it.y ?? 0) * sy;
+    const ry1 = (it.y1 ?? ((it.y ?? 0) + (it.h ?? 0))) * sy;
+    return {
+      str: String(it.str ?? it.displayText ?? it.text ?? ""),
+      x0: Math.min(rx0, rx1),
+      x1: Math.max(rx0, rx1),
+      y0: Math.min(ry0, ry1),
+      y1: Math.max(ry0, ry1),
+    };
+  });
+
+  const pctX = (v) => Math.round((v / W) * 10000) / 100;
+  const pctY = (v) => Math.round((v / H) * 10000) / 100;
+  const pctRect = (x0, y0, x1, y1) => ({
+    x: pctX(Math.max(0, x0)),
+    y: pctY(Math.max(0, y0)),
+    w: Math.max(1.2, Math.round(((x1 - x0) / W) * 10000) / 100),
+    h: Math.max(1.2, Math.round(((y1 - y0) / H) * 10000) / 100),
+  });
+
+  const blankMarkerRe = /^[_\-–—.\s]+$/;
+  const hasRealText = (x0, y0, x1, y1) => runs.some((r) => {
+    const s = r.str.trim();
+    if (!s || blankMarkerRe.test(s)) return false;
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    return cx > x0 && cx < x1 && cy > y0 && cy < y1;
+  });
+  const hasHintDash = (x0, y0, x1, y1) => runs.some((r) => {
+    const s = r.str.trim();
+    if (!s || !/[_\-–—]/.test(s) || !blankMarkerRe.test(s)) return false;
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    return cx > x0 && cx < x1 && cy > y0 && cy < y1;
+  });
+  const ink = (x0, y0, x1, y1) => {
+    let n = 0, t = 0;
+    const ix0 = Math.max(0, Math.floor(x0)), ix1 = Math.min(W, Math.ceil(x1));
+    const iy0 = Math.max(0, Math.floor(y0)), iy1 = Math.min(H, Math.ceil(y1));
+    for (let y = iy0; y < iy1; y += 2) {
+      for (let x = ix0; x < ix1; x += 2) {
+        t++;
+        n += dark[y * W + x];
+      }
+    }
+    return t ? n / t : 0;
+  };
+
+  // Horizontal & vertical line segments
+  const minH = Math.max(18, Math.round(W * 0.032));
+  const minV = Math.max(12, Math.round(H * 0.013));
+  const hSegs = [];
+  for (let y = 0; y < H; y++) {
+    let x = 0;
+    while (x < W) {
+      if (!dark[y * W + x]) { x++; continue; }
+      const s = x;
+      while (x < W && dark[y * W + x]) x++;
+      if (x - s >= minH) {
+        const m = hSegs.find((seg) => y - seg.y1 <= 1 && Math.abs(s - seg.x0) < 5 && Math.abs(x - seg.x1) < 5);
+        if (m) m.y1 = y;
+        else hSegs.push({ x0: s, x1: x, y0: y, y1: y });
+      }
+    }
+  }
+  const H_ = hSegs.filter((s) => s.y1 - s.y0 <= Math.max(5, H * 0.006)).map((s) => ({ ...s, y: (s.y0 + s.y1) / 2 })).sort((a, b) => a.y - b.y);
+
+  const vSegs = [];
+  for (let x = 0; x < W; x++) {
+    let y = 0;
+    while (y < H) {
+      if (!dark[y * W + x]) { y++; continue; }
+      const s = y;
+      while (y < H && dark[y * W + x]) y++;
+      if (y - s >= minV) {
+        const m = vSegs.find((seg) => x - seg.x1 <= 1 && Math.abs(s - seg.y0) < 5 && Math.abs(y - seg.y1) < 5);
+        if (m) m.x1 = x;
+        else vSegs.push({ y0: s, y1: y, x0: x, x1: x });
+      }
+    }
+  }
+  const V_ = vSegs.filter((s) => s.x1 - s.x0 <= Math.max(5, W * 0.006)).map((s) => ({ ...s, x: (s.x0 + s.x1) / 2 }));
+
+  // Table cells
+  const rawCells = [];
+  const minGap = Math.max(14, H * 0.014);
+  const maxGap = H * 0.55;
+  for (let i = 0; i < H_.length; i++) {
+    for (let j = i + 1; j < H_.length; j++) {
+      const a = H_[i], b = H_[j], gap = b.y - a.y;
+      if (gap < minGap) continue;
+      if (gap > maxGap) break;
+      const ox0 = Math.max(a.x0, b.x0), ox1 = Math.min(a.x1, b.x1);
+      if (ox1 - ox0 < Math.max(20, W * 0.025)) continue;
+      const vx = V_.filter((v) => v.y0 <= a.y + 5 && v.y1 >= b.y - 5 && v.x >= ox0 - 4 && v.x <= ox1 + 4).map((v) => v.x).sort((p, q) => p - q);
+      for (let k = 0; k + 1 < vx.length; k++) {
+        const x0 = vx[k], x1 = vx[k + 1];
+        if (x1 - x0 < Math.max(18, W * 0.022)) continue;
+        if (H_.some((h) => h.y > a.y + 3 && h.y < b.y - 3 && h.x0 <= x0 + 6 && h.x1 >= x1 - 6)) continue;
+        if (rawCells.some((cc) => Math.abs(cc.x0 - x0) < 5 && Math.abs(cc.x1 - x1) < 5 && Math.abs(cc.y0 - a.y) < 5)) continue;
+        const pad = Math.min(5, Math.floor((x1 - x0) * 0.12), Math.floor(gap * 0.15));
+        const empty = !hasRealText(x0, a.y, x1, b.y) && (hasHintDash(x0, a.y, x1, b.y) || ink(x0 + pad, a.y + pad, x1 - pad, b.y - pad) < 0.008);
+        rawCells.push({ x0, y0: a.y, x1, y1: b.y, empty });
+      }
+    }
+  }
+
+  const isCellEdge = (h) => rawCells.some((cc) => (Math.abs(cc.y0 - h.y) < 5 || Math.abs(cc.y1 - h.y) < 5) && h.x0 <= cc.x1 + 3 && h.x1 >= cc.x0 - 3);
+  const freeH = H_.filter((h) => !isCellEdge(h));
+
+  // Writing-line groups (e.g. 4-line English writing guides)
+  const writingGroups = [];
+  const usedW = new Set();
+  const longs = freeH.filter((h) => h.x1 - h.x0 >= W * 0.25);
+  for (let i = 0; i < longs.length; i++) {
+    if (usedW.has(i)) continue;
+    const g = [longs[i]];
+    for (let j = i + 1; j < longs.length; j++) {
+      const prev = g[g.length - 1], h = longs[j];
+      if (h.y - prev.y > H * 0.045) break;
+      if (Math.abs(h.x0 - prev.x0) < 18 && Math.abs(h.x1 - prev.x1) < 18 && !hasRealText(h.x0, prev.y + 2, h.x1, h.y - 2)) {
+        g.push(h);
+        usedW.add(j);
+      }
+    }
+    if (g.length >= 2) {
+      g.forEach((h) => { h._inWriting = true; });
+      const gx0 = Math.min(...g.map((h) => h.x0));
+      const gx1 = Math.max(...g.map((h) => h.x1));
+      const gy0 = Math.max(0, g[0].y - H * 0.015);
+      const gy1 = Math.min(H, g[g.length - 1].y + H * 0.004);
+      writingGroups.push(pctRect(gx0, gy0, gx1, gy1));
+    }
+  }
+
+  // Standalone underlines (clean space both above and below to filter illustrations)
+  const aboveH = Math.max(10, Math.round(H * 0.013));
+  const boxH = Math.max(14, Math.round(H * 0.021));
+  const cleanAbove = (h) => ink(h.x0 + 2, h.y - aboveH, h.x1 - 2, h.y - 2) < 0.025;
+  const cleanBelow = (h) => ink(h.x0 + 2, h.y + 3, h.x1 - 2, h.y + Math.max(5, Math.round(H * 0.006))) < 0.045;
+  const rawUnderlines = freeH
+    .filter((h) => !h._inWriting && h.x1 - h.x0 < W * 0.8 && cleanAbove(h) && cleanBelow(h) && !hasRealText(h.x0, h.y - aboveH, h.x1, h.y - 1))
+    .map((h) => pctRect(h.x0, h.y - boxH, h.x1, h.y + 2));
+
+  const parens = [];
+  const circled = [];
+  const dots = [];
+  const textUnderlines = [];
+
+  for (const r of runs) {
+    const s = r.str;
+    if (/\(\s{2,}\)|（\s*）|\[\s{2,}\]/.test(s)) {
+      parens.push(pctRect(r.x0, r.y0, r.x1, r.y1));
+    }
+    if (/_{3,}/.test(s)) {
+      const uh = Math.max(boxH, r.y1 - r.y0);
+      const len = Math.max(1, s.length);
+      for (const m of s.matchAll(/_{3,}/g)) {
+        const ux0 = r.x0 + (m.index / len) * (r.x1 - r.x0);
+        const ux1 = r.x0 + ((m.index + m[0].length) / len) * (r.x1 - r.x0);
+        textUnderlines.push(pctRect(ux0, r.y1 - uh, ux1, r.y1));
+      }
+    }
+    if (/[①-⑩ⓐ-ⓔ]/.test(s)) {
+      const trimmed = s.trim();
+      const chMatch = /([①-⑩ⓐ-ⓔ])/.exec(s);
+      const glyphW = trimmed.length <= 2 ? Math.max(8, r.x1 - r.x0) : Math.min(r.x1 - r.x0, Math.max(10, (r.y1 - r.y0) * 1.25));
+      const offsetFrac = chMatch && s.length > 0 ? (chMatch.index / s.length) * (r.x1 - r.x0) : 0;
+      const cx0 = r.x0 + (trimmed.length <= 2 ? 0 : Math.min(offsetFrac, Math.max(0, (r.x1 - r.x0) - glyphW)));
+      circled.push({ ...pctRect(cx0, r.y0, cx0 + glyphW, r.y1), char: chMatch ? chMatch[1] : trimmed[0] });
+    }
+    if (/^[•●·∙]$/.test(s.trim())) {
+      dots.push({ x: pctX((r.x0 + r.x1) / 2), y: pctY((r.y0 + r.y1) / 2), fromText: true });
+    }
+  }
+
+  // Paired "(" ... ")" split across runs on same line
+  for (const o of runs.filter((r) => /\(\s*$/.test(r.str))) {
+    const cl = runs.find((r) => /^\s*\)/.test(r.str) && Math.abs(r.y0 - o.y0) < 6 && r.x0 > o.x1 + 14 && r.x0 - o.x1 < W * 0.45);
+    if (cl && !runs.some((r) => r !== o && r !== cl && r.str.trim() && Math.abs(r.y0 - o.y0) < 6 && r.x0 >= o.x1 - 2 && r.x1 <= cl.x0 + 2)) {
+      parens.push(pctRect(o.x0, Math.min(o.y0, cl.y0), cl.x1, Math.max(o.y1, cl.y1)));
+    }
+  }
+
+  // Deduplicate underlines
+  const underlines = [...rawUnderlines];
+  for (const tu of textUnderlines) {
+    if (!underlines.some((u) => Math.abs(u.y + u.h - (tu.y + tu.h)) < 1.8 && Math.abs(u.x - tu.x) < 3)) underlines.push(tu);
+  }
+
+  // Small filled dark blobs for matching dots
+  const seen = new Uint8Array(W * H);
+  const maxDim = Math.max(16, Math.round(W * 0.022));
+  const minDim = Math.max(4, Math.round(W * 0.005));
+  for (let y = 1; y < H - 1; y++) {
+    for (let xx = 1; xx < W - 1; xx++) {
+      const idx = y * W + xx;
+      if (!dark[idx] || seen[idx]) continue;
+      let n = 0, bx0 = xx, bx1 = xx, by0 = y, by1 = y;
+      const st = [idx];
+      seen[idx] = 1;
+      while (st.length && n < 700) {
+        const k = st.pop();
+        n++;
+        const ky = (k / W) | 0, kx = k - ky * W;
+        if (kx < bx0) bx0 = kx;
+        if (kx > bx1) bx1 = kx;
+        if (ky < by0) by0 = ky;
+        if (ky > by1) by1 = ky;
+        for (const nb of [k - 1, k + 1, k - W, k + W]) {
+          if (nb >= 0 && nb < W * H && dark[nb] && !seen[nb]) { seen[nb] = 1; st.push(nb); }
+        }
+      }
+      const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+      if (n < 700 && bw >= minDim && bw <= maxDim && bh >= minDim && bh <= maxDim && Math.abs(bw - bh) <= Math.max(3, bw * 0.35) && (n / (bw * bh)) > 0.56) {
+        const cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+        if (ink(bx0 - 8, by0 - 8, bx1 + 8, by1 + 8) < 0.25 && !hasRealText(cx - 2, cy - 2, cx + 2, cy + 2)) {
+          const dx = pctX(cx), dy = pctY(cy);
+          if (!dots.some((d) => Math.abs(d.x - dx) < 1.2 && Math.abs(d.y - dy) < 1.2)) dots.push({ x: dx, y: dy });
+        }
+      }
+    }
+  }
+
+  return {
+    cells: rawCells.filter((cc) => cc.empty).map((cc) => pctRect(cc.x0, cc.y0, cc.x1, cc.y1)),
+    underlines,
+    writingGroups,
+    parens,
+    circled,
+    dots,
+  };
+}
+
+function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDisplayPage, pageDimensions) {
+  const clamp = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100;
+  const circledNum = (ch) => {
+    if (!ch) return -1;
+    const c1 = "①②③④⑤⑥⑦⑧⑨⑩".indexOf(ch);
+    if (c1 >= 0) return c1;
+    const c2 = "ⓐⓑⓒⓓⓔ".indexOf(ch);
+    return c2 >= 0 ? c2 : -1;
+  };
+  const normRegion = (rg) => {
+    if (!rg || !rg.rect) return null;
+    const dp = sourceToDisplayPage?.get(rg.page) || rg.page || 1;
+    const dim = pageDimensions?.get(dp) || pageDimensions?.get(rg.page) || { w: 1000, h: 1400 };
+    const x0 = clamp((rg.rect.x / Math.max(1, dim.w)) * 100, 0, 98);
+    const y0 = clamp((rg.rect.y / Math.max(1, dim.h)) * 100, 0, 98);
+    const x1 = clamp(((rg.rect.x + rg.rect.width) / Math.max(1, dim.w)) * 100, x0 + 2, 100);
+    const y1 = clamp(((rg.rect.y + rg.rect.height) / Math.max(1, dim.h)) * 100, y0 + 2, 100);
+    return { page: dp, x0, y0, x1, y1, role: rg.role || "question" };
+  };
+  const inBox = (pt, box, pad = 1.0) => {
+    const cx = pt.w !== undefined ? (pt.x + pt.w / 2) : pt.x;
+    const cy = pt.h !== undefined ? (pt.y + pt.h / 2) : pt.y;
+    return cx >= box.x0 - pad && cx <= box.x1 + pad && cy >= box.y0 - pad && cy <= box.y1 + pad;
+  };
+  const readingSort = (a, b) => {
+    const ra = Math.round(a.y / 2.2), rb = Math.round(b.y / 2.2);
+    return (ra - rb) || (a.x - b.x);
+  };
+  const dedupeSlots = (arr) => {
+    const out = [];
+    for (const s of arr) {
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      if (!out.some((o) => cx >= o.x - 0.8 && cx <= o.x + o.w + 0.8 && cy >= o.y - 0.8 && cy <= o.y + o.h + 0.8)) out.push(s);
+    }
+    return out;
+  };
+
+  // Group consecutive matching questions so we can map dot columns cleanly
+  const handledMatching = new Set();
+  for (let qi = 0; qi < questions.length; qi++) {
+    const q = questions[qi];
+    if (q.type !== "matching" || handledMatching.has(qi)) continue;
+    const groupIdx = [qi];
+    while (qi + groupIdx.length < questions.length) {
+      const next = questions[qi + groupIdx.length];
+      if (next.type !== "matching") break;
+      if ((next.choices || []).length !== (q.choices || []).length || (next.response_items || []).length !== (q.response_items || []).length) break;
+      groupIdx.push(qi + groupIdx.length);
+    }
+    groupIdx.forEach((i) => handledMatching.add(i));
+
+    const regs = groupIdx.flatMap((i) => (questions[i].source_regions || []).map(normRegion).filter(Boolean));
+    const pageNum = regs[0]?.page || 1;
+    const pageRegs = regs.filter((r) => r.page === pageNum);
+    const box = pageRegs.length ? {
+      page: pageNum,
+      x0: Math.min(...pageRegs.map((r) => r.x0)),
+      y0: Math.min(...pageRegs.map((r) => r.y0)),
+      x1: Math.max(...pageRegs.map((r) => r.x1)),
+      y1: Math.max(...pageRegs.map((r) => r.y1)),
+    } : { page: 1, x0: 10, y0: 20, x1: 90, y1: 50 };
+
+    const feat = pageFeaturesByDisplayPage?.get(pageNum);
+    const rawDots = (feat?.dots || []).filter((d) => inBox(d, box, 1.5) && d.y > box.y0 + 1.5);
+    const cols = [];
+    for (const d of [...rawDots].sort((a, b) => a.x - b.x)) {
+      const col = cols.find((c) => Math.abs(c.cx - d.x) < 3.8);
+      if (col) { col.items.push(d); col.cx = col.items.reduce((s, p) => s + p.x, 0) / col.items.length; }
+      else cols.push({ cx: d.x, items: [d] });
+    }
+    const stageCount = Math.max(1, (q.response_items || []).length || 1);
+    const validCols = cols
+      .filter((c) => c.items.length >= Math.min(2, groupIdx.length))
+      .map((c) => ({ ...c, items: [...c.items].sort((a, b) => a.y - b.y) }))
+      .sort((a, b) => a.cx - b.cx);
+
+    const targets = [];
+    const sources = [];
+    const stageCols = stageCount + 1;
+    if (validCols.length === stageCount * 2) {
+      for (let i = 0; i < groupIdx.length; i++) {
+        const d = validCols[0].items[i];
+        sources.push(d ? { x: clamp(d.x, 2, 98), y: clamp(d.y, 2, 98) } : null);
+      }
+      for (let st = 0; st < stageCount; st++) {
+        const inCol = validCols[1 + st * 2];
+        const outCol = st < stageCount - 1 ? validCols[2 + st * 2] : null;
+        const optCount = Math.max(groupIdx.length, ((q.response_items?.[st]?.choices?.length) || q.choices?.length || inCol?.items.length || 3));
+        const stTargets = [];
+        for (let i = 0; i < optCount; i++) {
+          const di = inCol?.items[i];
+          const dout = outCol?.items[i];
+          if (di) {
+            const pt = { x: clamp(di.x, 2, 98), y: clamp(di.y, 2, 98) };
+            if (dout) { pt.outX = clamp(dout.x, 2, 98); pt.outY = clamp(dout.y, 2, 98); }
+            stTargets.push(pt);
+          } else {
+            stTargets.push(null);
+          }
+        }
+        targets.push(stTargets);
+      }
+    } else if (validCols.length >= stageCols) {
+      const pickedCols = validCols.slice(0, stageCols);
+      for (let i = 0; i < groupIdx.length; i++) {
+        const d = pickedCols[0].items[i];
+        sources.push(d ? { x: clamp(d.x, 2, 98), y: clamp(d.y, 2, 98) } : null);
+      }
+      for (let st = 0; st < stageCount; st++) {
+        const c = pickedCols[st + 1];
+        const optCount = Math.max(groupIdx.length, ((q.response_items?.[st]?.choices?.length) || q.choices?.length || c?.items.length || 3));
+        const stTargets = [];
+        for (let i = 0; i < optCount; i++) {
+          const d = c?.items[i];
+          stTargets.push(d ? { x: clamp(d.x, 2, 98), y: clamp(d.y, 2, 98) } : null);
+        }
+        targets.push(stTargets);
+      }
+    } else {
+      const colSpan = (box.x1 - box.x0) * 0.7;
+      for (let i = 0; i < groupIdx.length; i++) {
+        sources.push({
+          x: clamp(box.x0 + 8, 2, 98),
+          y: clamp(box.y0 + ((i + 0.5) / Math.max(1, groupIdx.length)) * (box.y1 - box.y0), 2, 98),
+        });
+      }
+      for (let st = 0; st < stageCount; st++) {
+        const optCount = Math.max(2, ((q.response_items?.[st]?.choices?.length) || q.choices?.length || 3));
+        const colX = clamp(box.x0 + 8 + ((st + 1) / stageCount) * colSpan, 4, 96);
+        targets.push(Array.from({ length: optCount }, (_, i) => ({
+          x: colX,
+          y: clamp(box.y0 + ((i + 0.5) / optCount) * (box.y1 - box.y0), 2, 98),
+        })));
+      }
+    }
+
+    groupIdx.forEach((idx, pos) => {
+      questions[idx].overlay = cleanOverlayLayout({
+        slots: [],
+        matching: {
+          page: pageNum,
+          source: sources[pos] || { x: clamp(box.x0 + 8, 2, 98), y: clamp(box.y0 + ((pos + 0.5) / Math.max(1, groupIdx.length)) * (box.y1 - box.y0), 2, 98) },
+          targets: pos === 0 ? targets : [],
+        },
+      });
+    });
+  }
+
+  for (let qi = 0; qi < questions.length; qi++) {
+    const q = questions[qi];
+    if (q.type === "matching") continue;
+    const allRegs = (q.source_regions || []).map(normRegion).filter(Boolean);
+    const ownRegs = allRegs.filter((r) => r.role !== "shared");
+    const regs = ownRegs.length ? ownRegs : allRegs;
+    const fallbackBox = {
+      page: 1,
+      x0: 8,
+      y0: clamp(16 + (qi % 10) * 7.5, 10, 88),
+      x1: 92,
+      y1: clamp(23 + (qi % 10) * 7.5, 16, 95),
+    };
+    const primary = regs[0] || fallbackBox;
+    const box = regs.length ? {
+      page: primary.page,
+      x0: Math.min(...regs.filter((r) => r.page === primary.page).map((r) => r.x0)),
+      y0: Math.min(...regs.filter((r) => r.page === primary.page).map((r) => r.y0)),
+      x1: Math.max(...regs.filter((r) => r.page === primary.page).map((r) => r.x1)),
+      y1: Math.max(...regs.filter((r) => r.page === primary.page).map((r) => r.y1)),
+    } : fallbackBox;
+
+    const feat = pageFeaturesByDisplayPage?.get(box.page);
+    const inAnyReg = (pt) => regs.length
+      ? regs.some((r) => pt.page === undefined ? inBox(pt, r, 0.8) : (pt.page === r.page && inBox(pt, r, 0.8)))
+      : inBox(pt, box, 0.8);
+    const notTopHeader = (pt) => (box.y0 < 12 ? true : pt.y >= 11.5);
+    const slots = [];
+
+    if (q.type === "choice") {
+      const count = Math.max(2, (q.choices || []).length || 5);
+      const found = (feat?.circled || [])
+        .filter((c) => inAnyReg(c) && notTopHeader(c))
+        .map((c) => ({ ...c, opt: circledNum(c.char) }))
+        .filter((c) => c.opt >= 0 && c.opt < count);
+      const byOpt = new Map();
+      for (const c of found) if (!byOpt.has(c.opt)) byOpt.set(c.opt, c);
+      if (byOpt.size >= Math.ceil(count * 0.6)) {
+        for (let ci = 0; ci < count; ci++) {
+          const hit = byOpt.get(ci);
+          if (hit) {
+            const w = clamp(Math.max(3.2, hit.w + 1.0), 2.8, 7);
+            const h = clamp(Math.max(2.6, hit.h + 0.8), 2.4, 5.5);
+            slots.push({ page: box.page, x: clamp(hit.x - (w - hit.w) / 2, 0, 96), y: clamp(hit.y - (h - hit.h) / 2, 0, 96), w, h, kind: "choice", part: 0, option: ci });
+          } else {
+            slots.push({ page: box.page, x: clamp(box.x0 + 3 + ci * 5.2, 0, 95), y: clamp(box.y1 - 4.2, 0, 96), w: 4.0, h: 3.0, kind: "choice", part: 0, option: ci });
+          }
+        }
+      } else {
+        const step = Math.min(6.2, (box.x1 - box.x0 - 4) / Math.max(1, count));
+        for (let ci = 0; ci < count; ci++) {
+          slots.push({ page: box.page, x: clamp(box.x0 + 2 + ci * step, 0, 95), y: clamp(box.y1 - 4.2, 0, 96), w: Math.min(4.4, step - 0.6), h: 3.2, kind: "choice", part: 0, option: ci });
+        }
+      }
+    } else if (q.type === "ox") {
+      const n = Math.max(1, (q.response_items || []).length || 1);
+      const circledOx = n === 1 ? (feat?.circled || []).filter((c) => inAnyReg(c) && notTopHeader(c) && (c.char === "①" || c.char === "②")) : [];
+      if (n === 1 && circledOx.length >= 2) {
+        for (let ci = 0; ci < 2; ci++) {
+          const hit = circledOx.find((c) => c.char === (ci === 0 ? "①" : "②"));
+          if (hit) {
+            slots.push({ page: box.page, x: clamp(hit.x - 0.5, 0, 95), y: clamp(hit.y - 0.4, 0, 96), w: clamp(Math.max(4.5, hit.w + 2.0), 3.5, 9), h: clamp(Math.max(2.8, hit.h + 0.8), 2.4, 6), kind: "ox_option", part: 0, option: ci });
+          }
+        }
+      } else {
+        const cands = dedupeSlots([
+          ...(feat?.parens || []),
+          ...(feat?.underlines || []),
+          ...(feat?.cells || []),
+        ].filter((c) => inAnyReg(c) && notTopHeader(c))).sort(readingSort);
+        for (let ri = 0; ri < n; ri++) {
+          const c = cands[ri];
+          if (c) {
+            slots.push({ page: box.page, x: clamp(c.x, 0, 94), y: clamp(c.y, 0, 96), w: clamp(Math.max(7.5, c.w), 6.5, 22), h: clamp(Math.max(3.0, c.h), 2.6, 8), kind: "ox", part: ri, option: -1 });
+          } else {
+            const w = 9.5;
+            slots.push({ page: box.page, x: clamp(box.x1 - (n - ri) * (w + 1.5), 2, 90), y: clamp(box.y1 - 4.5, 2, 95), w, h: 3.4, kind: "ox", part: ri, option: -1 });
+          }
+        }
+      }
+    } else if (q.type === "blanks") {
+      const items = q.response_items?.length ? q.response_items : [{ label: "빈칸 1" }];
+      const n = items.length;
+      const uCands = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
+      const pCands = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
+      const cellCands = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
+      let cands = uCands.length >= n ? uCands : dedupeSlots([...uCands, ...pCands, ...cellCands]).sort(readingSort);
+      for (let ri = 0; ri < n; ri++) {
+        const item = items[ri];
+        const kind = item.type === "ox" ? "ox" : item.choices?.length ? "select" : item.type === "sentence" ? "textarea" : "text";
+        const c = cands[ri];
+        if (c) {
+          slots.push({
+            page: box.page,
+            x: clamp(c.x, 0, 96),
+            y: clamp(c.y, 0, 96),
+            w: clamp(Math.max(kind === "ox" ? 8 : 7, c.w), 5, 90),
+            h: clamp(Math.max(kind === "textarea" ? 6 : 2.5, Math.min(3.3, c.h)), 2.4, 25),
+            kind, part: ri, option: -1,
+          });
+        } else {
+          const prev = slots[slots.length - 1];
+          const nx = prev ? clamp(prev.x + prev.w + 1.5, 2, 84) : clamp(box.x0 + 4, 2, 84);
+          const ny = prev ? (nx + 12 <= box.x1 ? prev.y : clamp(prev.y + prev.h + 1.2, 2, 95)) : clamp(box.y1 - 4.2, 2, 95);
+          slots.push({ page: box.page, x: nx, y: ny, w: 12, h: 3.1, kind, part: ri, option: -1 });
+        }
+      }
+    } else {
+      const kind = q.type === "sentence" ? "textarea" : "text";
+      const wg = (feat?.writingGroups || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
+      const cell = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
+      const ul = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
+      const pr = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
+      const best = wg || cell || ul || pr;
+      if (best) {
+        const useTextarea = kind === "textarea" || (Boolean(wg) && best.h >= 5.0);
+        slots.push({
+          page: box.page,
+          x: clamp(best.x, 0, 96),
+          y: clamp(best.y - 0.2, 0, 96),
+          w: clamp(Math.max(10, best.w), 6, 94),
+          h: clamp(Math.max(useTextarea ? 6.5 : 3.0, best.h), 2.8, 30),
+          kind: useTextarea ? "textarea" : "text", part: 0, option: -1,
+        });
+      } else {
+        const w = clamp(Math.min(36, Math.max(16, (box.x1 - box.x0) * 0.65)), 12, 60);
+        const h = kind === "textarea" ? 7.5 : 3.6;
+        slots.push({
+          page: box.page,
+          x: clamp(box.x0 + Math.max(2, (box.x1 - box.x0 - w) * 0.5), 2, 92),
+          y: clamp(box.y1 - h - 1.2, 2, 94),
+          w, h, kind, part: 0, option: -1,
+        });
+      }
+    }
+
+    q.overlay = cleanOverlayLayout({ slots, matching: null });
+  }
+  return questions;
+}
+
+function ensureExamOverlays(exam) {
+  if (!exam || !Array.isArray(exam.questions)) return exam;
+  const missing = exam.questions.filter((q) => !q.overlay || (!q.overlay.slots?.length && !q.overlay.matching));
+  if (!missing.length) {
+    exam.questions.forEach((q) => { q.overlay = cleanOverlayLayout(q.overlay); });
+    return exam;
+  }
+  const maxPage = Math.max(1, (exam.page_images || []).length || 1);
+  missing.forEach((q, mi) => {
+    const page = Math.min(maxPage, Math.floor(mi / 10) + 1);
+    const rowY = 14 + (mi % 10) * 8;
+    if (q.type === "matching") {
+      const prev = missing[mi - 1];
+      const sameGroup = prev && prev.type === "matching" && (prev.response_items || []).length === (q.response_items || []).length && (prev.choices || []).length === (q.choices || []).length;
+      const groupPage = sameGroup ? (prev.overlay?.matching?.page || page) : page;
+      const groupStartY = sameGroup ? (prev.overlay?.matching?.source?.y || rowY) + 9 : rowY;
+      const stageCount = Math.max(1, (q.response_items || []).length || 1);
+      const targets = !sameGroup ? Array.from({ length: stageCount }, (_, st) => {
+        const opts = (q.response_items?.[st]?.choices?.length) || q.choices?.length || 3;
+        return Array.from({ length: opts }, (__, oi) => ({ x: Math.round((36 + st * 26) * 100) / 100, y: Math.min(92, Math.round((groupStartY + oi * 9) * 100) / 100) }));
+      }) : [];
+      q.overlay = cleanOverlayLayout({ slots: [], matching: { page: groupPage, source: { x: 14, y: Math.min(92, Math.round(groupStartY * 100) / 100) }, targets } });
+    } else if (q.type === "choice") {
+      const cnt = Math.max(2, (q.choices || []).length || 5);
+      q.overlay = cleanOverlayLayout({
+        slots: Array.from({ length: cnt }, (_, ci) => ({ page, x: 14 + ci * 6, y: rowY, w: 4.5, h: 3.4, kind: "choice", part: 0, option: ci })),
+        matching: null,
+      });
+    } else if (q.type === "ox") {
+      const n = Math.max(1, (q.response_items || []).length || 1);
+      q.overlay = cleanOverlayLayout({
+        slots: Array.from({ length: n }, (_, ri) => ({ page, x: 14 + ri * 13, y: rowY, w: 10, h: 3.6, kind: "ox", part: ri, option: -1 })),
+        matching: null,
+      });
+    } else if (q.type === "blanks") {
+      const items = q.response_items?.length ? q.response_items : [{ label: "빈칸 1" }];
+      q.overlay = cleanOverlayLayout({
+        slots: items.map((item, ri) => ({
+          page, x: 14 + (ri % 3) * 24, y: rowY + Math.floor(ri / 3) * 4.5, w: 20, h: 3.6,
+          kind: item.type === "ox" ? "ox" : item.choices?.length ? "select" : item.type === "sentence" ? "textarea" : "text",
+          part: ri, option: -1,
+        })),
+        matching: null,
+      });
+    } else {
+      q.overlay = cleanOverlayLayout({
+        slots: [{ page, x: 14, y: rowY, w: 30, h: q.type === "sentence" ? 7 : 3.8, kind: q.type === "sentence" ? "textarea" : "text", part: 0, option: -1 }],
+        matching: null,
+      });
+    }
+  });
+  exam.questions.forEach((q) => { q.overlay = cleanOverlayLayout(q.overlay); });
+  return exam;
 }
 function matchingOptions(q,item) { return item?.choices?.length ? item : q; }
 function choiceDisplayText(q,index,value) {
@@ -1801,6 +2568,18 @@ async function parseSectionWorksheet(pages, pageImages, name, forcePageMode) {
         ...(key?{answer_source:{kind:"appendix",page:key.page,section:sec.section,number:task.localNum}}:{}) });
     }
   }
+  const usedPages = plan.usedPages || [];
+  const sourceToDisplay = new Map(usedPages.map((n, i) => [n, i + 1]));
+  const pageFeatures = new Map();
+  const pageDims = new Map();
+  for (let i = 0; i < usedPages.length; i++) {
+    const pg = pages.find((p) => p.number === usedPages[i]);
+    if (!pg) continue;
+    const dp = i + 1;
+    pageDims.set(dp, { w: pg.width, h: pg.height });
+    pageFeatures.set(dp, extractPageOverlayFeatures(pg.canvas, pg.items, pg.width, pg.height));
+  }
+  buildQuestionOverlays(questions, pageFeatures, sourceToDisplay, pageDims);
   return { mode: forcePageMode ? "omr_pages" : "cards", questions, detected_count: questions.length,
     page_images: plan.usedPages.map((n) => pageImages[n - 1]), suggested_title: name.replace(/\.[^.]+$/, ""), header_logo: "",
     excluded_pages: plan.excludedPages,
@@ -2249,7 +3028,19 @@ async function applyOriginalHwp(doc,parsed,pages,pageImages) {
         await set(q,regions);
       }
       const used=[...new Set(variant.questions.flatMap((q)=>q.source_regions.map((r)=>r.page)))];
+      const usedPagesList=used.length?used:pages.map((p)=>p.number);
       variant.page_images=used.length?used.map((n)=>pageImages[n-1]):pageImages;
+      const srcToDisp=new Map(usedPagesList.map((n,i)=>[n,i+1]));
+      const feats=new Map(), dims=new Map();
+      for(let vi=0;vi<usedPagesList.length;vi++) {
+        const pg=pages.find((p)=>p.number===usedPagesList[vi]);
+        if(!pg)continue;
+        const dp=vi+1;
+        dims.set(dp,{w:pg.width,h:pg.height});
+        const cv=await svgToAnalysisCanvas(pg.svg,880);
+        if(cv)feats.set(dp,extractPageOverlayFeatures(cv,pg.items,pg.width,pg.height));
+      }
+      buildQuestionOverlays(variant.questions,feats,srcToDisp,dims);
     }
     parsed.questions=parsed.variants[0].questions;
     parsed.page_images=parsed.variants[0].page_images;
@@ -2258,6 +3049,15 @@ async function applyOriginalHwp(doc,parsed,pages,pageImages) {
   const plans=completeMatchingSource(originalPanelPlan(hwpOriginalPanels(pages,parsed.questions.map((q)=>q.num)),parsed.questions.map((q)=>q.num)),parsed.questions);
   completeHwpRecoveredTableSources(plans,parsed.questions,pages);
   for(const q of parsed.questions)await set(q,plans.find((p)=>p.number===q.num)?.regions || []);
+  const hwpSrcToDisp=new Map(pages.map((p,i)=>[p.number,i+1]));
+  const hwpFeats=new Map(), hwpDims=new Map();
+  for(let pi=0;pi<pages.length;pi++) {
+    const pg=pages[pi], dp=pi+1;
+    hwpDims.set(dp,{w:pg.width,h:pg.height});
+    const cv=await svgToAnalysisCanvas(pg.svg,880);
+    if(cv)hwpFeats.set(dp,extractPageOverlayFeatures(cv,pg.items,pg.width,pg.height));
+  }
+  buildQuestionOverlays(parsed.questions,hwpFeats,hwpSrcToDisp,hwpDims);
 }
 
 function completeHwpRecoveredTableSources(plans,questions,pages) {
@@ -2521,6 +3321,17 @@ async function parseNumberedPartWorksheet(pages,pageImages,name,forcePageMode) {
     }
   }
   if(!questions.length)return null;
+  const usedList=[...usedPages];
+  const npSrcToDisp=new Map(usedList.map((n,i)=>[n,i+1]));
+  const npFeats=new Map(), npDims=new Map();
+  for(let ni=0;ni<usedList.length;ni++) {
+    const pg=pages.find((p)=>p.number===usedList[ni]);
+    if(!pg)continue;
+    const dp=ni+1;
+    npDims.set(dp,{w:pg.width,h:pg.height});
+    npFeats.set(dp,extractPageOverlayFeatures(pg.canvas,pg.items,pg.width,pg.height));
+  }
+  buildQuestionOverlays(questions,npFeats,npSrcToDisp,npDims);
   const excluded=pages.filter(p=>p.worksheet_role && p.worksheet_role!=="student").map(p=>p.number);
   return {mode:forcePageMode?"omr_pages":"cards",questions,detected_count:questions.length,declared_count:plan.reduce((n,p)=>n+p.declared,0),page_images:[...usedPages].map(n=>pageImages[n-1]),excluded_pages:excluded,answer_key_pages:excluded.filter(n=>pages.find(p=>p.number===n)?.worksheet_role==="answers").map(n=>pageImages[n-1]),suggested_title:name.replace(/\.[^.]+$/,""),header_logo:"",warnings:[...warnings,"파트별 번호와 예시를 구분하고 원본 그림을 함께 보존했습니다.",...(excluded.length?[`교사용·정답·안내 페이지 ${excluded.length}쪽을 학생 화면에서 제외했습니다.`]:[])]};
 }
@@ -2772,7 +3583,18 @@ async function parsePdfFile(file, forcePageMode) {
       warnings: [...extraWarnings,"PDF에서 문제 글자가 충분히 추출되지 않아 원본 페이지로 가져왔습니다. 문항 수·질문·정답을 직접 편집하거나 원본을 HWPX로 저장해 올려 주세요. 정답·해설 페이지가 있다면 업로드 전에 제외해 주세요."],
     };
   }
-  if(detected_count)await applyOriginalPdf(questions,layoutPages,sourcePanels,studentPageImages);
+  if(detected_count) {
+    await applyOriginalPdf(questions,layoutPages,sourcePanels,studentPageImages);
+    const keptPages = layoutPages.filter((p) => !privatePages.includes(p.number));
+    const pdfSrcToDisp = new Map(keptPages.map((p, i) => [p.number, i + 1]));
+    const pdfFeats = new Map(), pdfDims = new Map();
+    for (let pi = 0; pi < keptPages.length; pi++) {
+      const pg = keptPages[pi], dp = pi + 1;
+      pdfDims.set(dp, { w: pg.width, h: pg.height });
+      pdfFeats.set(dp, extractPageOverlayFeatures(pg.canvas, pg.items, pg.width, pg.height));
+    }
+    buildQuestionOverlays(questions, pdfFeats, pdfSrcToDisp, pdfDims);
+  }
   if(mixedPages.length)questions.filter(q=>q.source_regions?.some(r=>mixedPages.includes(r.page))).forEach(q=>q.recognition_review_reason="문항 아래의 교사용 안내 영역을 제외했습니다. 원본 그림과 질문이 온전히 남았는지 확인해 주세요.");
   if (forcePageMode || !detected_count) {
     return {
@@ -2991,9 +3813,22 @@ async function parseFrequencyGraph(task, svgs, name, forcePageMode = false) {
   if (!crop) throw new Error("빈도 그래프의 문항 영역을 찾지 못했습니다. 원본을 PDF로 저장해 올려 주세요.");
   const image = await renderSvgToDataUrl(crop.svg, 1000);
   if (!image) throw new Error("빈도 그래프 그림을 만들지 못했습니다. 다시 올려 주세요.");
-  const questions = task.labels.map((label) => ({ num: label, type: "short", multi: false,
+  const questions = task.labels.map((label, li) => ({ num: label, type: "short", multi: false,
     prompt: `[${label}] 대화를 듣고 빈도수를 숫자로 쓰세요.`, passage: "막대를 그리는 대신 해당 막대의 높이(횟수)를 숫자로 입력하세요.",
-    choices: [], images: [image], content_mode:"image", source_label:String(label), answer: "", points: 1, explain: "" }));
+    choices: [], images: [image], content_mode:"image", source_label:String(label), answer: "", points: 1, explain: "",
+    overlay: cleanOverlayLayout({ slots: [{ page: 1, x: Math.round((27 + li * 22.5) * 100) / 100, y: 74, w: 18, h: 6.5, kind: "text", part: 0, option: -1 }], matching: null }) }));
+  const usedPages = plan.usedPages || [];
+  const sourceToDisplay = new Map(usedPages.map((n, i) => [n, i + 1]));
+  const pageFeatures = new Map();
+  const pageDims = new Map();
+  for (let i = 0; i < usedPages.length; i++) {
+    const pg = pages.find((p) => p.number === usedPages[i]);
+    if (!pg) continue;
+    const dp = i + 1;
+    pageDims.set(dp, { w: pg.width, h: pg.height });
+    pageFeatures.set(dp, extractPageOverlayFeatures(pg.canvas, pg.items, pg.width, pg.height));
+  }
+  buildQuestionOverlays(questions, pageFeatures, sourceToDisplay, pageDims);
   return { mode: forcePageMode ? "omr_pages" : "cards", questions, detected_count: questions.length, page_images: [image], header_logo: "", suggested_title: name,
     warnings: ["막대그래프 그리기를 빈도수 숫자 응답으로 바꿨습니다. 정답과 배점을 입력해 주세요.",
       ...(task.copies > 1 ? [`같은 시험지 ${task.copies}부 중 한 부만 가져왔습니다.`] : []),
@@ -3154,7 +3989,7 @@ function buildStudentTrialExam(exam) {
     questions:(exam.questions || []).map((q)=>({num:q.num,type:q.type || "short",multi:Boolean(q.multi),
       prompt:imageQuestion(q)?"":(q.prompt || ""),passage:imageQuestion(q)?"":(q.passage || ""),
       content_mode:q.content_mode,source_label:q.source_label,choices:q.choices || [],choice_labels:q.choice_labels || [],images:q.images || [],
-      matching_layout:cleanMatchingLayout(q.matching_layout),points:q.points || 1,partial_credit:Boolean(q.partial_credit),response_items:(q.response_items || []).map((item)=>({label:item.label,text:item.text,type:item.type,choices:item.choices || [],choice_labels:item.choice_labels || []}))}))}));
+      matching_layout:cleanMatchingLayout(q.matching_layout),overlay:cleanOverlayLayout(q.overlay),points:q.points || 1,partial_credit:Boolean(q.partial_credit),response_items:(q.response_items || []).map((item)=>({label:item.label,text:item.text,type:item.type,choices:item.choices || [],choice_labels:item.choice_labels || []}))}))}));
 }
 
 async function handleFiles(fileList) {
@@ -3200,6 +4035,13 @@ async function handleFiles(fileList) {
 
     setLoadingProgress(100, "분석 완료!");
     prepareParsedExam(parsed);
+    const forceOmr = document.getElementById("forcePageMode").checked;
+    const defaultOverlay = !forceOmr && Boolean(parsed.page_images?.length) && Boolean(parsed.questions?.length);
+    const initialMode = defaultOverlay ? "worksheet_overlay" : parsed.mode;
+    if (initialMode === "worksheet_overlay") {
+      ensureExamOverlays(parsed);
+      (parsed.variants || []).forEach((v) => ensureExamOverlays(v));
+    }
     const warnings = parsed.warnings || [];
     status.textContent = warnings.length
       ? `확인 필요: ${warnings.join(" ")}`
@@ -3207,7 +4049,7 @@ async function handleFiles(fileList) {
     openEditor({
       id: null,
       title: parsed.suggested_title,
-      mode: parsed.mode,
+      mode: initialMode,
       header_logo: parsed.header_logo || "",
       page_images: parsed.page_images || [],
       questions: parsed.questions,
@@ -3243,7 +4085,7 @@ function openStudentTrial() {
   if(!currentExam || !currentExam.questions?.length)return;
   studentTrialSnapshot=buildStudentTrialExam({...currentExam,title:document.getElementById("edTitle").value || currentExam.title,mode:document.getElementById("edMode").value || currentExam.mode});
   const frame=document.getElementById("studentTrialFrame");
-  const url=new URL("index.html",location.href);url.searchParams.set("teacher_trial","1");url.searchParams.set("v","7");
+  const url=new URL("index.html",location.href);url.searchParams.set("teacher_trial","1");url.searchParams.set("v","9");
   frame.src=url.href;frame.onload=()=>sendStudentTrialSnapshot();
   document.getElementById("studentTrialModal").classList.add("show");
 }
@@ -3312,15 +4154,19 @@ function syncPinInputUi() {
 document.getElementById("edUsePin").addEventListener("change", syncPinInputUi);
 
 function openEditor(exam, variants = []) {
-  editorView="answers";focusedQuestionNum=null;
+  currentExam = JSON.parse(JSON.stringify(exam));
+  currentExam.questions.forEach((q)=>prepareQuestion(q,false));
+  if(currentExam.mode==="worksheet_overlay" && currentExam.page_images?.length)ensureExamOverlays(currentExam);
+  editorView=(currentExam.mode==="worksheet_overlay" && currentExam.page_images?.length)?"worksheet":"answers";
+  focusedQuestionNum=null;
+  if(typeof worksheetSubMode!=="undefined"){worksheetSubMode="answer";selectedWsSlot=null;wsMatchActive=null;wsMatchDrag=null;}
+  const extraMenu=document.getElementById("extraSettingsMenu");if(extraMenu)extraMenu.open=false;
   document.getElementById("showCompletedAnswers").checked=true;
   document.getElementById("recognitionFilter").value="";
   importedVariantDrafts = JSON.parse(JSON.stringify(variants));
   selectedImportVariant = 0;
   document.getElementById("importVariantWrap").style.display = variants.length > 1 ? "flex" : "none";
   document.getElementById("importVariantSelect").innerHTML = variants.map((v,i)=>`<option value="${i}">${escapeHtml(v.label || v.title)}</option>`).join("");
-  currentExam = JSON.parse(JSON.stringify(exam));
-  currentExam.questions.forEach((q)=>prepareQuestion(q,false));
   if(!exam.id){suggestSentenceQuestions(currentExam);importedVariantDrafts.forEach(suggestSentenceQuestions);}
   document.getElementById("editorNotice").style.display="none";
   const notes=document.getElementById("importNotes");
@@ -3383,6 +4229,7 @@ function selectImportVariant(value) {
   document.getElementById("edTitle").value = next.title;
   document.getElementById("fastAnswersInput").value = "";
   selectedImportVariant = index;
+  if(currentExam.mode==="worksheet_overlay" && currentExam.page_images?.length)ensureExamOverlays(currentExam);
   renderEditorQuestions();
 }
 
@@ -3392,10 +4239,13 @@ function updateReviewSummary() {
   if(!el)return;
   el.innerHTML=`<strong>정답 ${state.answered} / ${state.total} 입력 완료</strong><div>${state.missing.length?`남은 정답 ${state.missing.length}개`:"준비 완료 · 저장하고 QR을 만드세요."}${state.review.length?` · 내용 확인 ${state.review.length}개`:""}</div>`;
   document.getElementById("reviewViewBtn").textContent=`내용 확인 필요 (${state.review.length})`;
-  for(const [id,mode] of [["answersViewBtn","answers"],["reviewViewBtn","review"],["allViewBtn","all"]]) {
+  const wsBtn=document.getElementById("worksheetViewBtn");
+  if(wsBtn)wsBtn.style.display=currentExam.page_images?.length?"inline-flex":"none";
+  for(const [id,mode] of [["worksheetViewBtn","worksheet"],["answersViewBtn","answers"],["reviewViewBtn","review"],["allViewBtn","all"]]) {
     const button=document.getElementById(id);
-    button.classList.toggle("btn-blue",editorView===mode);button.classList.toggle("btn-light",editorView!==mode);
+    if(button){button.classList.toggle("btn-blue",editorView===mode);button.classList.toggle("btn-light",editorView!==mode);}
   }
+  if(typeof syncWsJumpPills==="function")syncWsJumpPills();
 }
 function setEditorView(view) {editorView=view;focusedQuestionNum=null;document.getElementById("recognitionFilter").value="";renderEditorQuestions();}
 function setRecognitionFilter(kind) {document.getElementById("recognitionFilter").value=kind;editorView="all";focusedQuestionNum=null;renderEditorQuestions();}
@@ -4040,6 +4890,7 @@ function renderEditorQuestions() {
   const list = document.getElementById("questionsEditorList");
   list.innerHTML = "";
   updateReviewSummary();
+  if(editorView==="worksheet"){renderWorksheetEditor(list);return;}
   if(editorView==="answers"){renderCompactAnswerTable(list);return;}
   currentExam.questions.forEach((q, idx) => {
     const selectedKind=document.getElementById("recognitionFilter").value;
@@ -4155,7 +5006,12 @@ function changeQType(idx, newType) {
     q.answer = "";
   }
   prepareQuestion(q,false);
+  if(currentExam.mode==="worksheet_overlay"){
+    delete q.overlay;
+    ensureExamOverlays({page_images:currentExam.page_images,questions:[q]});
+  }
   renderEditorQuestions();
+  if(typeof slotSettingsIdx!=="undefined" && slotSettingsIdx===idx && typeof openSlotSettingsModal==="function" && document.getElementById("slotSettingsModal")?.classList?.contains("show"))openSlotSettingsModal(idx);
 }
 function addChoice(idx) {
   const q = currentExam.questions[idx];
@@ -4173,6 +5029,747 @@ function removeChoice(idx) {
   else q.answer=String(q.answer || "").split(",").filter((v)=>Number(v)<=q.choices.length).join(",");
   renderEditorQuestions();
 }
+let worksheetSubMode = "answer";
+let worksheetZoom = 100;
+let selectedWsSlot = null;
+let wsMatchActive = null;
+let wsMatchDrag = null;
+let wsEditDrag = null;
+let wsSuppressClickUntil = 0;
+let slotSettingsIdx = null;
+const wsColors = ["#2563eb","#c2410c","#15803d","#9333ea","#be123c","#0e7490"];
+
+function onEditorModeChange(newMode) {
+  if (!currentExam) return;
+  if (newMode === "worksheet_overlay") {
+    if (!currentExam.page_images?.length) {
+      alert("원본 시험지 페이지가 없습니다. ‘⚙ 세부 설정’에서 원본 페이지를 먼저 불러와 주세요.");
+      document.getElementById("edMode").value = currentExam.mode || "cards";
+      return;
+    }
+    currentExam.mode = "worksheet_overlay";
+    ensureExamOverlays(currentExam);
+    setEditorView("worksheet");
+    return;
+  }
+  currentExam.mode = newMode;
+  if (editorView === "worksheet") setEditorView("answers");
+}
+
+function wsMatchingGroups() {
+  const qs = currentExam?.questions || [];
+  const groups = [];
+  const visited = new Set();
+  for (let i = 0; i < qs.length; i++) {
+    const q = qs[i];
+    if (q.type !== "matching" || visited.has(i) || !q.overlay?.matching) continue;
+    const grp = [i];
+    visited.add(i);
+    for (let j = i + 1; j < qs.length; j++) {
+      const next = qs[j];
+      if (next.type !== "matching" || !next.overlay?.matching) break;
+      if ((next.overlay.matching.targets || []).length > 0) break;
+      if ((next.response_items || []).length !== (q.response_items || []).length) break;
+      if ((next.choices || []).length !== (q.choices || []).length) break;
+      grp.push(j);
+      visited.add(j);
+    }
+    groups.push({ groupIdx: groups.length, qIndices: grp, questions: grp.map((k) => qs[k]), page: q.overlay.matching.page || 1 });
+  }
+  return groups;
+}
+
+function syncWsJumpPills() {
+  if (!currentExam) return;
+  currentExam.questions.forEach((q, idx) => {
+    const pill = document.getElementById(`ws-jpill-${idx}`);
+    if (!pill) return;
+    const done = answerIsComplete(q);
+    pill.classList.toggle("done", done);
+    pill.classList.toggle("missing", !done);
+    pill.classList.toggle("selected", selectedWsSlot?.qIdx === idx);
+  });
+}
+
+function wsSelectSlot(qIdx, kind = "slot", slotIdx = 0, extra = {}) {
+  selectedWsSlot = { qIdx, kind, slotIdx, ...extra };
+  syncWsJumpPills();
+  const bar = document.getElementById("wsLayoutBar");
+  if (bar && worksheetSubMode === "layout") bar.innerHTML = wsLayoutBarHtml();
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-slot.is-selected,.ws-slot-edit.selected,.ws-dot-edit.selected").forEach((el) => el.classList.remove("is-selected", "selected"));
+    const target = document.getElementById(kind === "slot" ? `ws-slot-${qIdx}-${slotIdx}` : `ws-dot-${qIdx}-${kind}-${extra.stage ?? 0}-${extra.itemIdx ?? 0}`);
+    if (target) target.classList.add(worksheetSubMode === "layout" ? "selected" : "is-selected");
+  }
+}
+
+function wsJumpToQuestion(qIdx) {
+  wsSelectSlot(qIdx, currentExam.questions[qIdx]?.type === "matching" ? "source" : "slot", 0);
+  const el = document.getElementById(`ws-slot-${qIdx}-0`) || document.getElementById(`ws-dot-${qIdx}-source-0-0`) || document.getElementById(`ws-fallback-${qIdx}`);
+  if (el && typeof el.scrollIntoView === "function") {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("ws-pulse");
+    setTimeout(() => el.classList.remove("ws-pulse"), 950);
+    if (worksheetSubMode === "answer") el.querySelector?.("input,textarea,select,button")?.focus?.();
+  }
+}
+
+function setWorksheetSubMode(mode) {
+  worksheetSubMode = mode === "layout" ? "layout" : "answer";
+  wsMatchActive = null; wsMatchDrag = null; wsEditDrag = null;
+  renderEditorQuestions();
+}
+
+function setWorksheetZoom(val) {
+  worksheetZoom = Math.max(60, Math.min(160, Math.round(Number(val) || 100)));
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-page-stage").forEach((st) => { st.style.width = `${worksheetZoom}%`; });
+  }
+  const out = document.getElementById("wsZoomLabel");
+  if (out) out.textContent = `${worksheetZoom}%`;
+}
+
+function wsLayoutBarHtml() {
+  if (!currentExam) return "";
+  const idx = selectedWsSlot?.qIdx;
+  const q = Number.isInteger(idx) ? currentExam.questions[idx] : null;
+  if (!q) {
+    return `<span>원하는 답칸이나 점을 클릭하거나 드래그해서 위치·크기를 조정하세요.</span>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>`;
+  }
+  const sIdx = selectedWsSlot.slotIdx ?? 0;
+  const slot = selectedWsSlot.kind === "slot" ? q.overlay?.slots?.[sIdx] : null;
+  const label = slot ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}` : `${q.source_label || q.num}번 · 연결점`;
+  const multiHtml = q.type === "choice"
+    ? `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;"><input type="checkbox" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked);renderEditorQuestions()" style="width:18px;height:18px;" /> 복수정답</label>`
+    : "";
+  const canAddBlank = ["short", "sentence", "blanks", "ox"].includes(q.type);
+  const canDelSlot = Boolean(slot) && (q.overlay?.slots?.length || 0) > 1;
+  return `<strong>${escapeHtml(label)}</strong>
+    <label style="display:inline-flex;align-items:center;gap:4px;">배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${idx}].points=Math.max(0.5,Number(this.value)||1)" style="width:62px;min-height:34px;padding:2px 6px;" /></label>
+    ${multiHtml}
+    ${canAddBlank ? `<button type="button" class="btn btn-light btn-sm" onclick="wsAddBlankToSelected()">＋ 답칸 추가</button>` : ""}
+    ${canDelSlot ? `<button type="button" class="btn btn-light btn-sm" onclick="wsDeleteSelectedSlot()">🗑 이 칸 삭제</button>` : ""}
+    <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 문항 세부 설정</button>
+    <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
+    <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>`;
+}
+
+function renderWorksheetEditor(list) {
+  if (!currentExam?.page_images?.length) {
+    list.innerHTML = `<div style="padding:20px;color:var(--muted);">원본 시험지 페이지가 없습니다. ‘⚙ 세부 설정’에서 원본 페이지를 불러오거나 ‘정답표’ 보기를 사용해 주세요.</div>`;
+    return;
+  }
+  ensureExamOverlays(currentExam);
+  const jumpPills = currentExam.questions.map((q, idx) => {
+    const done = answerIsComplete(q);
+    const sel = selectedWsSlot?.qIdx === idx ? "selected" : "";
+    return `<button type="button" id="ws-jpill-${idx}" class="ws-q-pill ${done ? "done" : "missing"} ${sel}" onclick="wsJumpToQuestion(${idx})">${escapeHtml(q.source_label || q.num)}</button>`;
+  }).join("");
+  const toolbar = document.createElement("div");
+  toolbar.className = "ws-editor-toolbar";
+  toolbar.innerHTML = `
+    <div class="ws-toolbar-row">
+      <div class="ws-seg-group" role="tablist" aria-label="문제지 작업 모드">
+        <button type="button" class="ws-seg-btn ${worksheetSubMode === "answer" ? "active" : ""}" onclick="setWorksheetSubMode('answer')">✏️ 정답 입력</button>
+        <button type="button" class="ws-seg-btn ${worksheetSubMode === "layout" ? "active" : ""}" onclick="setWorksheetSubMode('layout')">✥ 위치·크기 조정</button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom-15)">−</button>
+        <strong id="wsZoomLabel" style="font-size:.88rem;min-width:44px;text-align:center;">${worksheetZoom}%</strong>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom+15)">＋</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(100)">맞춤</button>
+        ${worksheetSubMode === "answer" && Number.isInteger(selectedWsSlot?.qIdx) ? `<button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="openSlotSettingsModal(${selectedWsSlot.qIdx})">⚙ 선택 문항 설정</button>` : ""}
+      </div>
+    </div>
+    <div class="ws-q-pills">${jumpPills}</div>
+    ${worksheetSubMode === "layout" ? `<div class="ws-layout-bar" id="wsLayoutBar">${wsLayoutBarHtml()}</div>` : `<div style="font-size:.84rem;color:var(--muted);">문제지 위에서 학생처럼 바로 정답을 입력·선택하세요. 위치나 크기가 어긋난 칸은 <strong>‘✥ 위치·크기 조정’</strong>에서 드래그해 맞출 수 있습니다.</div>`}
+  `;
+  list.appendChild(toolbar);
+
+  const scrollBox = document.createElement("div");
+  scrollBox.className = "ws-pages-scroll";
+  const groups = wsMatchingGroups();
+  const hasOverlay = new Set();
+
+  currentExam.page_images.forEach((imgUrl, pi) => {
+    const pageNum = pi + 1;
+    const stage = document.createElement("div");
+    stage.className = "ws-page-stage";
+    stage.style.width = `${worksheetZoom}%`;
+
+    let layerHtml = "";
+    currentExam.questions.forEach((q, qIdx) => {
+      const slots = q.overlay?.slots || [];
+      slots.forEach((s, si) => {
+        if ((s.page || 1) !== pageNum) return;
+        hasOverlay.add(qIdx);
+        const isSel = selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "slot" && selectedWsSlot?.slotIdx === si;
+        const style = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;`;
+        if (worksheetSubMode === "layout") {
+          const badge = s.kind === "choice" ? `${q.num}-${optionLabel(q, s.option)}` : (slots.length > 1 ? `${q.num}-${si + 1}` : `${q.num}번`);
+          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot-edit ${isSel ? "selected" : ""}" style="${style}" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},false)">
+            <span class="ws-slot-badge">${escapeHtml(badge)}</span>
+            <span class="ws-resize-handle" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},true)"></span>
+          </div>`;
+        } else {
+          const gear = si === 0 ? `<button type="button" class="ws-slot-gear" title="${escapeHtml(q.num)}번 세부 설정" onclick="event.stopPropagation();openSlotSettingsModal(${qIdx})">⚙</button>` : "";
+          let ctrl = "";
+          if (s.kind === "choice") {
+            const val = String((s.option >= 0 ? s.option : 0) + 1);
+            const picked = new Set(String(q.answer || "").split(",").map((v) => v.trim()).filter(Boolean));
+            ctrl = `<button type="button" id="ws-choice-${qIdx}-${s.option}" class="ws-slot-choice ${picked.has(val) ? "selected" : ""}" onclick="wsTeacherToggleChoice(${qIdx},${s.option})" aria-label="${q.num}번 ${escapeHtml(optionLabel(q, s.option))}">✓</button>`;
+          } else if (s.kind === "ox_option") {
+            const val = q.choices?.[s.option] || (s.option === 0 ? "O" : "X");
+            const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
+            ctrl = `<button type="button" id="ws-oxopt-${qIdx}-${s.part}-${s.option}" class="ws-slot-choice ${cur === val ? "selected" : ""}" onclick="wsTeacherSetOx(${qIdx},${s.part},${escapeHtml(JSON.stringify(val))})" aria-label="${q.num}번 ${escapeHtml(val)}">${escapeHtml(val)}</button>`;
+          } else if (s.kind === "ox") {
+            const opts = q.type === "ox" ? (q.choices || ["O", "X"]) : (q.response_items?.[s.part]?.choices || ["O", "X"]);
+            const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
+            ctrl = `<div class="ws-slot-ox">${opts.map((v, oi) => `<button type="button" id="ws-ox-${qIdx}-${s.part}-${oi}" class="ws-slot-ox-btn ${cur === v ? "selected" : ""}" onclick="wsTeacherSetOx(${qIdx},${s.part},${escapeHtml(JSON.stringify(v))})">${escapeHtml(v === "O" ? "○" : v === "X" ? "×" : v)}</button>`).join("")}</div>`;
+          } else if (s.kind === "select") {
+            const opts = q.response_items?.[s.part]?.choices || q.choices || [];
+            const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
+            ctrl = `<select class="ws-slot-select ${cur ? "has-val" : ""}" onchange="wsTeacherSetText(${qIdx},${s.part},this.value,this)" onfocus="wsSelectSlot(${qIdx},'slot',${si})"><option value="">선택</option>${opts.map((v) => `<option value="${escapeHtml(v)}" ${cur === v ? "selected" : ""}>${escapeHtml(v)}</option>`).join("")}</select>`;
+          } else if (s.kind === "textarea") {
+            const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
+            ctrl = `<textarea class="ws-slot-textarea ${cur ? "has-val" : ""}" placeholder="${q.num}번 예상 답안 (| 복수)" oninput="wsTeacherSetText(${qIdx},${s.part},this.value,this)" onfocus="wsSelectSlot(${qIdx},'slot',${si})">${escapeHtml(cur)}</textarea>`;
+          } else {
+            const cur = isStructuredQuestion(q) ? (responseValues(q)[s.part] || "") : (q.answer || "");
+            ctrl = `<input type="text" class="ws-slot-input ${cur ? "has-val" : ""}" value="${escapeHtml(cur)}" placeholder="${q.num}번 답안" oninput="wsTeacherSetText(${qIdx},${s.part},this.value,this)" onfocus="wsSelectSlot(${qIdx},'slot',${si})" />`;
+          }
+          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot ${isSel ? "is-selected" : ""}" style="${style}">${ctrl}${gear}</div>`;
+        }
+      });
+    });
+
+    groups.forEach((grp) => {
+      if (grp.page !== pageNum) return;
+      grp.qIndices.forEach((qi) => hasOverlay.add(qi));
+      const firstQ = grp.questions[0];
+      const targets = firstQ.overlay?.matching?.targets || [];
+      const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+
+      if (worksheetSubMode === "layout") {
+        grp.questions.forEach((q, rIdx) => {
+          const src = q.overlay?.matching?.source;
+          if (!src) return;
+          const qIdx = grp.qIndices[rIdx];
+          const isSel = selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "source";
+          layerHtml += `<div id="ws-dot-${qIdx}-source-0-0" class="ws-dot-edit ${isSel ? "selected" : ""}" style="left:${src.x}%;top:${src.y}%;" onpointerdown="wsLayoutPointerDown(event,${qIdx},'source',0,false,{stage:0,itemIdx:0})">${escapeHtml(q.source_label || q.num)}</div>`;
+        });
+        const leadIdx = grp.qIndices[0];
+        targets.forEach((stTargets, st) => {
+          const optList = matchingOptions(firstQ, firstQ.response_items?.[st]);
+          (stTargets || []).forEach((pt, ti) => {
+            if (!pt) return;
+            const lbl = optionLabel(optList, ti);
+            const hasOut = Number.isFinite(pt.outX) && Number.isFinite(pt.outY);
+            const selIn = selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "target" && selectedWsSlot?.stage === st && selectedWsSlot?.itemIdx === ti;
+            layerHtml += `<div id="ws-dot-${leadIdx}-target-${st}-${ti}" class="ws-dot-edit ${selIn ? "selected" : ""}" style="left:${pt.x}%;top:${pt.y}%;background:#0e7490;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'target',0,false,{stage:${st},itemIdx:${ti}})">${escapeHtml(lbl)}${hasOut ? "입" : ""}</div>`;
+            if (hasOut) {
+              const selOut = selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "out" && selectedWsSlot?.stage === st && selectedWsSlot?.itemIdx === ti;
+              layerHtml += `<div id="ws-dot-${leadIdx}-out-${st}-${ti}" class="ws-dot-edit ${selOut ? "selected" : ""}" style="left:${pt.outX}%;top:${pt.outY}%;background:#15803d;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'out',0,false,{stage:${st},itemIdx:${ti}})">${escapeHtml(lbl)}출</div>`;
+            }
+          });
+        });
+      } else {
+        const allPts = [];
+        grp.questions.forEach((q, rIdx) => {
+          const src = q.overlay?.matching?.source;
+          if (!src) return;
+          allPts.push(src);
+          const qIdx = grp.qIndices[rIdx];
+          const isAct = wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 0 && wsMatchActive.idx === rIdx;
+          const isConn = Number.isInteger(chain.state.edges[0]?.[rIdx]);
+          layerHtml += `<button type="button" id="ws-dot-${qIdx}-source-0-0" class="ws-dot-btn ${isAct ? "active" : isConn ? "connected" : ""}" style="left:${src.x}%;top:${src.y}%;" aria-label="${q.num}번 시작점" onpointerdown="wsTeacherDotDown(event,${grp.groupIdx},0,${rIdx},${pageNum})" onclick="wsTeacherDotClick(${grp.groupIdx},0,${rIdx},${pageNum})"></button>`;
+        });
+        targets.forEach((stTargets, st) => {
+          (stTargets || []).forEach((pt, ti) => {
+            if (!pt) return;
+            allPts.push(pt);
+            const actIn = wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === st + 1 && wsMatchActive.idx === ti;
+            const connIn = Object.values(chain.state.edges[st] || {}).includes(ti);
+            layerHtml += `<button type="button" id="ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-in" class="ws-dot-btn ${actIn ? "active" : connIn ? "connected" : ""}" style="left:${pt.x}%;top:${pt.y}%;" aria-label="${st + 1}단계 보기 ${ti + 1}" onpointerdown="wsTeacherDotDown(event,${grp.groupIdx},${st + 1},${ti},${pageNum},'in')" onclick="wsTeacherDotClick(${grp.groupIdx},${st + 1},${ti},${pageNum},'in')"></button>`;
+            if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+              allPts.push({ x: pt.outX, y: pt.outY });
+              const actOut = wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === st + 1 && wsMatchActive.idx === ti;
+              const connOut = Number.isInteger(chain.state.edges[st + 1]?.[ti]);
+              layerHtml += `<button type="button" id="ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-out" class="ws-dot-btn ${actOut ? "active" : connOut ? "connected" : ""}" style="left:${pt.outX}%;top:${pt.outY}%;" aria-label="${st + 1}단계 연결점 ${ti + 1}" onpointerdown="wsTeacherDotDown(event,${grp.groupIdx},${st + 1},${ti},${pageNum},'out')" onclick="wsTeacherDotClick(${grp.groupIdx},${st + 1},${ti},${pageNum},'out')"></button>`;
+            }
+          });
+        });
+        if (allPts.length) {
+          const minY = Math.max(1, Math.min(...allPts.map((p) => p.y)) - 4.8);
+          const minX = Math.max(2, Math.min(...allPts.map((p) => p.x)));
+          const qNums = grp.questions.map((q) => q.source_label || q.num).join("·");
+          const activeStudent = wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 0 ? grp.questions[wsMatchActive.idx] : null;
+          layerHtml += `<div class="ws-match-bar" style="left:${minX}%;top:${minY}%;">
+            <span style="font-size:11px;font-weight:800;color:var(--navy);">${escapeHtml(qNums)}번 정답선</span>
+            ${activeStudent ? `<button type="button" onclick="wsTeacherClearRow(${grp.groupIdx},${wsMatchActive.idx})">${escapeHtml(activeStudent.num)}번 지우기</button>` : ""}
+            <button type="button" onclick="wsTeacherClearGroup(${grp.groupIdx})">모두 지우기</button>
+            <button type="button" onclick="openSlotSettingsModal(${grp.qIndices[0]})">⚙</button>
+          </div>`;
+        }
+      }
+    });
+
+    stage.innerHTML = `<div class="ws-page-wrap" data-ws-page="${pageNum}">
+      <img class="ws-page-img" src="${escapeHtml(imgUrl)}" alt="시험지 ${pageNum}쪽" draggable="false" />
+      <svg class="ws-lines-svg" id="ws-teacher-svg-${pageNum}" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+      <div class="ws-overlay-layer" data-ws-page="${pageNum}">${layerHtml}</div>
+    </div>`;
+    scrollBox.appendChild(stage);
+  });
+
+  list.appendChild(scrollBox);
+  for (let p = 1; p <= currentExam.page_images.length; p++) syncWsTeacherMatchingSvg(p);
+
+  const missingOverlay = currentExam.questions.map((_, i) => i).filter((i) => !hasOverlay.has(i));
+  if (missingOverlay.length) {
+    const fb = document.createElement("div");
+    fb.className = "answer-row";
+    fb.innerHTML = `<strong style="color:var(--navy);">문제지에 배치가 없는 문항 (${missingOverlay.length}개)</strong>` + missingOverlay.map((i) => {
+      const q = currentExam.questions[i];
+      return `<div id="ws-fallback-${i}" style="margin:10px 0;padding:10px;border:1px solid var(--border);border-radius:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+        <div><strong>${escapeHtml(q.source_label || q.num)}번</strong> ${teacherAnswerInputsHtml(q, i)}</div>
+        <button type="button" class="btn btn-light btn-sm" onclick="wsDropFallbackSlot(${i})">＋ 1쪽에 답칸 놓기</button>
+      </div>`;
+    }).join("");
+    list.appendChild(fb);
+  }
+}
+
+function wsDropFallbackSlot(qIdx) {
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  q.overlay = null;
+  ensureExamOverlays({ page_images: currentExam.page_images, questions: [q] });
+  worksheetSubMode = "layout";
+  selectedWsSlot = { qIdx, kind: q.type === "matching" ? "source" : "slot", slotIdx: 0 };
+  renderEditorQuestions();
+}
+
+function wsTeacherToggleChoice(qIdx, optIdx) {
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  const val = String((optIdx >= 0 ? optIdx : 0) + 1);
+  const chosen = new Set(String(q.answer || "").split(",").map((s) => s.trim()).filter(Boolean));
+  if (chosen.has(val)) chosen.delete(val);
+  else { if (!q.multi) chosen.clear(); chosen.add(val); }
+  q.answer = [...chosen].sort((a, b) => Number(a) - Number(b)).join(",");
+  delete q.answer_source;
+  (q.overlay?.slots || []).forEach((s) => {
+    if (s.kind === "choice") document.getElementById(`ws-choice-${qIdx}-${s.option}`)?.classList.toggle("selected", chosen.has(String(s.option + 1)));
+  });
+  wsSelectSlot(qIdx, "slot", 0);
+  updateReviewSummary();
+}
+
+function wsTeacherSetOx(qIdx, partIdx, val) {
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  if (isStructuredQuestion(q)) {
+    const values = responseValues(q);
+    values[partIdx] = values[partIdx] === val ? "" : val;
+    q.answer = JSON.stringify(q.response_items.map((_, i) => values[i] || ""));
+  } else {
+    q.answer = q.answer === val ? "" : val;
+  }
+  delete q.answer_source;
+  const cur = isStructuredQuestion(q) ? (responseValues(q)[partIdx] || "") : (q.answer || "");
+  const opts = q.type === "ox" ? (q.choices || ["O", "X"]) : (q.response_items?.[partIdx]?.choices || ["O", "X"]);
+  opts.forEach((v, oi) => {
+    document.getElementById(`ws-ox-${qIdx}-${partIdx}-${oi}`)?.classList.toggle("selected", cur === v);
+    document.getElementById(`ws-oxopt-${qIdx}-${partIdx}-${oi}`)?.classList.toggle("selected", cur === v);
+  });
+  wsSelectSlot(qIdx, "slot", partIdx);
+  updateReviewSummary();
+}
+
+function wsTeacherSetText(qIdx, partIdx, val, el) {
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  if (isStructuredQuestion(q)) {
+    const values = responseValues(q);
+    values[partIdx] = val;
+    q.answer = JSON.stringify(q.response_items.map((_, i) => values[i] || ""));
+  } else {
+    q.answer = val;
+  }
+  delete q.answer_source;
+  if (el) el.classList.toggle("has-val", Boolean(String(val).trim()));
+  updateReviewSummary();
+}
+
+function syncWsTeacherMatchingSvg(pageNum) {
+  const svg = document.getElementById(`ws-teacher-svg-${pageNum}`);
+  if (!svg) return;
+  const groups = wsMatchingGroups().filter((g) => g.page === pageNum);
+  let paths = "";
+  groups.forEach((grp) => {
+    const firstQ = grp.questions[0];
+    const targets = firstQ.overlay?.matching?.targets || [];
+    const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+    const nodeColor = (col, idx) => {
+      if (col === 0) return wsColors[idx % wsColors.length];
+      for (let r = 0; r < grp.questions.length; r++) {
+        let cur = r;
+        for (let s = 0; s < col; s++) cur = chain.state.edges[s]?.[cur];
+        if (cur === idx) return wsColors[r % wsColors.length];
+      }
+      return wsColors[idx % wsColors.length];
+    };
+    chain.state.edges.forEach((edges, st) => {
+      Object.entries(edges || {}).forEach(([fromStr, to]) => {
+        const from = Number(fromStr);
+        let a = null;
+        if (st === 0) a = grp.questions[from]?.overlay?.matching?.source;
+        else {
+          const tPt = targets[st - 1]?.[from];
+          a = tPt ? { x: Number.isFinite(tPt.outX) ? tPt.outX : tPt.x, y: Number.isFinite(tPt.outY) ? tPt.outY : tPt.y } : null;
+        }
+        const b = targets[st]?.[to];
+        if (!a || !b) return;
+        const color = nodeColor(st, from);
+        paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="${color}" stroke-width="3.5" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" />`;
+      });
+    });
+    if (wsMatchDrag && wsMatchDrag.groupIdx === grp.groupIdx && wsMatchDrag.moved) {
+      const d = wsMatchDrag;
+      let a = null;
+      if (d.col === 0) a = grp.questions[d.idx]?.overlay?.matching?.source;
+      else {
+        const pt = targets[d.col - 1]?.[d.idx];
+        a = pt ? (d.role === "out" && Number.isFinite(pt.outX) ? { x: pt.outX, y: pt.outY } : { x: pt.x, y: pt.y }) : null;
+      }
+      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${d.x * 10} ${d.y * 10}" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 5" fill="none" vector-effect="non-scaling-stroke" />`;
+    }
+  });
+  svg.innerHTML = paths;
+}
+
+function wsTeacherCommitMatch(grp, chain) {
+  matchingChainCommit(chain, (item, values) => {
+    item.answer = JSON.stringify(values);
+    delete item.answer_source;
+  });
+  updateReviewSummary();
+  renderEditorQuestions();
+}
+
+function wsTeacherDotDown(event, groupIdx, col, idx, pageNum, role = "") {
+  if (event.button > 0) return;
+  const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
+  if (!wrap) return;
+  event.preventDefault();
+  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  const rect = wrap.getBoundingClientRect();
+  wsMatchDrag = {
+    groupIdx, col, idx, pageNum, role, pointerId: event.pointerId,
+    startX: event.clientX, startY: event.clientY,
+    x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100,
+    y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100,
+    moved: false,
+  };
+}
+
+function wsTeacherDotClick(groupIdx, col, idx, pageNum, role = "") {
+  if (Date.now() < wsSuppressClickUntil) return;
+  const grp = wsMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  if (!wsMatchActive || wsMatchActive.groupIdx !== groupIdx) {
+    wsMatchActive = { groupIdx, col, idx, role };
+    syncWsTeacherDotUi(grp);
+    return;
+  }
+  if (wsMatchActive.col === col && wsMatchActive.idx === idx) {
+    return;
+  }
+  if (Math.abs(wsMatchActive.col - col) === 1) {
+    const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+    if (matchingChainConnect(chain, { col: wsMatchActive.col, index: wsMatchActive.idx }, { col, index: idx })) {
+      wsMatchActive = null;
+      wsTeacherCommitMatch(grp, chain);
+      return;
+    }
+  }
+  wsMatchActive = { groupIdx, col, idx, role };
+  syncWsTeacherDotUi(grp);
+}
+
+function syncWsTeacherDotUi(grp) {
+  grp.questions.forEach((q, r) => {
+    const el = document.getElementById(`ws-dot-${grp.qIndices[r]}-source-0-0`);
+    if (el) el.classList.toggle("active", Boolean(wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 0 && wsMatchActive.idx === r));
+  });
+}
+
+function wsTeacherClearRow(groupIdx, rIdx) {
+  const grp = wsMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp || !grp.questions[rIdx]) return;
+  const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+  const next = chain.state.edges[0]?.[rIdx];
+  delete chain.state.edges[0][rIdx];
+  if (Number.isInteger(next) && !Object.values(chain.state.edges[0] || {}).includes(next) && chain.state.edges[1]) {
+    delete chain.state.edges[1][next];
+  }
+  wsMatchActive = null;
+  wsTeacherCommitMatch(grp, chain);
+}
+
+function wsTeacherClearGroup(groupIdx) {
+  const grp = wsMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  grp.questions.forEach((q) => {
+    q.answer = JSON.stringify((q.response_items || []).map(() => ""));
+    delete q.answer_source;
+  });
+  wsMatchActive = null;
+  updateReviewSummary();
+  renderEditorQuestions();
+}
+
+function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
+  if (event.button > 0) return;
+  event.stopPropagation();
+  event.preventDefault();
+  wsSelectSlot(qIdx, kind, slotIdx, extra);
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  const pageNum = kind === "slot" ? (q.overlay?.slots?.[slotIdx]?.page || 1) : (q.overlay?.matching?.page || 1);
+  const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  let orig = { x: 10, y: 10, w: 12, h: 4 };
+  if (kind === "slot") orig = { ...q.overlay.slots[slotIdx] };
+  else if (kind === "source") orig = { x: q.overlay.matching.source.x, y: q.overlay.matching.source.y, w: 0, h: 0 };
+  else if (kind === "target") { const pt = q.overlay.matching.targets[extra.stage][extra.itemIdx]; orig = { x: pt.x, y: pt.y, w: 0, h: 0 }; }
+  else if (kind === "out") { const pt = q.overlay.matching.targets[extra.stage][extra.itemIdx]; orig = { x: pt.outX, y: pt.outY, w: 0, h: 0 }; }
+  wsEditDrag = {
+    qIdx, kind, slotIdx, stage: extra.stage ?? 0, itemIdx: extra.itemIdx ?? 0,
+    resize: Boolean(resize), pageNum, pointerId: event.pointerId,
+    startX: event.clientX, startY: event.clientY,
+    origX: orig.x, origY: orig.y, origW: orig.w, origH: orig.h, rect,
+  };
+}
+
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("pointermove", (event) => {
+    if (wsEditDrag && event.pointerId === wsEditDrag.pointerId) {
+      const d = wsEditDrag;
+      const dxPct = ((event.clientX - d.startX) / Math.max(1, d.rect.width)) * 100;
+      const dyPct = ((event.clientY - d.startY) / Math.max(1, d.rect.height)) * 100;
+      const q = currentExam?.questions[d.qIdx];
+      if (!q) return;
+      const round2 = (v) => Math.round(v * 100) / 100;
+      if (d.kind === "slot") {
+        const s = q.overlay?.slots?.[d.slotIdx];
+        if (!s) return;
+        const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
+        if (d.resize) {
+          s.w = round2(Math.max(2, Math.min(100 - s.x, d.origW + dxPct)));
+          s.h = round2(Math.max(1.8, Math.min(100 - s.y, d.origH + dyPct)));
+          if (el) { el.style.width = `${s.w}%`; el.style.height = `${s.h}%`; }
+        } else {
+          s.x = round2(Math.max(0, Math.min(100 - s.w, d.origX + dxPct)));
+          s.y = round2(Math.max(0, Math.min(100 - s.h, d.origY + dyPct)));
+          if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
+        }
+      } else {
+        const nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
+        const ny = round2(Math.max(1, Math.min(99, d.origY + dyPct)));
+        if (d.kind === "source" && q.overlay?.matching?.source) {
+          q.overlay.matching.source.x = nx; q.overlay.matching.source.y = ny;
+        } else if (d.kind === "target" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
+          q.overlay.matching.targets[d.stage][d.itemIdx].x = nx; q.overlay.matching.targets[d.stage][d.itemIdx].y = ny;
+        } else if (d.kind === "out" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
+          q.overlay.matching.targets[d.stage][d.itemIdx].outX = nx; q.overlay.matching.targets[d.stage][d.itemIdx].outY = ny;
+        }
+        const el = document.getElementById(`ws-dot-${d.qIdx}-${d.kind}-${d.stage}-${d.itemIdx}`);
+        if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
+        syncWsTeacherMatchingSvg(d.pageNum);
+      }
+    }
+    if (wsMatchDrag && event.pointerId === wsMatchDrag.pointerId) {
+      const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${wsMatchDrag.pageNum}"]`);
+      if (!wrap) return;
+      const rect = wrap.getBoundingClientRect();
+      wsMatchDrag.x = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      wsMatchDrag.y = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+      if (Math.hypot(event.clientX - wsMatchDrag.startX, event.clientY - wsMatchDrag.startY) > 5) wsMatchDrag.moved = true;
+      syncWsTeacherMatchingSvg(wsMatchDrag.pageNum);
+    }
+  });
+  const endAllWsDrags = (event) => {
+    if (wsEditDrag && event.pointerId === wsEditDrag.pointerId) wsEditDrag = null;
+    if (wsMatchDrag && event.pointerId === wsMatchDrag.pointerId) {
+      const d = wsMatchDrag;
+      wsMatchDrag = null;
+      if (d.moved) {
+        wsSuppressClickUntil = Date.now() + 250;
+        const grp = wsMatchingGroups().find((g) => g.groupIdx === d.groupIdx);
+        const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${d.pageNum}"]`);
+        if (grp && wrap) {
+          const rect = wrap.getBoundingClientRect();
+          const dropX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+          const dropY = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+          const firstQ = grp.questions[0];
+          const targets = firstQ.overlay?.matching?.targets || [];
+          const candidates = [];
+          grp.questions.forEach((q, r) => {
+            const s = q.overlay?.matching?.source;
+            if (s) candidates.push({ col: 0, idx: r, x: s.x, y: s.y });
+          });
+          targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+            if (!pt) return;
+            candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y });
+            if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY });
+          }));
+          let best = null, bestDist = 4.5;
+          for (const c of candidates) {
+            if (Math.abs(c.col - d.col) !== 1) continue;
+            const dist = Math.hypot(c.x - dropX, c.y - dropY);
+            if (dist < bestDist) { bestDist = dist; best = c; }
+          }
+          if (best) {
+            const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+            if (matchingChainConnect(chain, { col: d.col, index: d.idx }, { col: best.col, index: best.idx })) {
+              wsMatchActive = null;
+              wsTeacherCommitMatch(grp, chain);
+              return;
+            }
+          }
+        }
+      }
+      syncWsTeacherMatchingSvg(d.pageNum);
+    }
+  };
+  document.addEventListener("pointerup", endAllWsDrags);
+  document.addEventListener("pointercancel", endAllWsDrags);
+}
+
+function wsAddBlankToSelected() {
+  const idx = selectedWsSlot?.qIdx;
+  const q = Number.isInteger(idx) ? currentExam?.questions[idx] : null;
+  if (!q) return;
+  const prevSlots = q.overlay?.slots || [];
+  const last = prevSlots[prevSlots.length - 1] || { page: 1, x: 15, y: 20, w: 15, h: 3.5, kind: "text", part: 0, option: -1 };
+  if (q.type === "short" || q.type === "sentence") {
+    const firstAns = String(q.answer || "");
+    const firstType = q.type === "sentence" ? "sentence" : "short";
+    q.type = "blanks";
+    q.response_items = [{ label: "빈칸 1", type: firstType }, { label: "빈칸 2", type: "short" }];
+    q.answer = JSON.stringify([firstAns, ""]);
+  } else {
+    const nextNum = (q.response_items || []).length + 1;
+    q.response_items = [...(q.response_items || []), { label: q.type === "ox" ? `(${nextNum})` : `빈칸 ${nextNum}` }];
+    const vals = responseValues(q);
+    q.answer = JSON.stringify(q.response_items.map((_, i) => vals[i] || ""));
+  }
+  prepareQuestion(q, false);
+  const newPart = q.response_items.length - 1;
+  const nx = last.x + last.w + 2 <= 86 ? Math.round((last.x + last.w + 2) * 100) / 100 : Math.min(82, last.x);
+  const ny = last.x + last.w + 2 <= 86 ? last.y : Math.min(94, Math.round((last.y + last.h + 1.5) * 100) / 100);
+  q.overlay = cleanOverlayLayout({
+    slots: [...prevSlots, { page: last.page, x: nx, y: ny, w: Math.min(20, Math.max(8, last.w)), h: Math.max(3, last.h), kind: q.type === "ox" ? "ox" : "text", part: newPart, option: -1 }],
+    matching: null,
+  });
+  selectedWsSlot = { qIdx: idx, kind: "slot", slotIdx: q.overlay.slots.length - 1 };
+  renderEditorQuestions();
+}
+
+function wsDeleteSelectedSlot() {
+  const idx = selectedWsSlot?.qIdx, sIdx = selectedWsSlot?.slotIdx;
+  const q = Number.isInteger(idx) ? currentExam?.questions[idx] : null;
+  if (!q || selectedWsSlot?.kind !== "slot" || !q.overlay?.slots?.[sIdx] || q.overlay.slots.length <= 1) return;
+  const removed = q.overlay.slots.splice(sIdx, 1)[0];
+  if (q.type === "blanks" && q.response_items?.length > 1 && q.response_items[removed.part]) {
+    const vals = responseValues(q);
+    q.response_items.splice(removed.part, 1);
+    vals.splice(removed.part, 1);
+    q.answer = JSON.stringify(vals);
+    q.overlay.slots.forEach((s) => { if (s.part > removed.part) s.part -= 1; });
+  }
+  q.overlay = cleanOverlayLayout(q.overlay);
+  selectedWsSlot = { qIdx: idx, kind: "slot", slotIdx: Math.max(0, sIdx - 1) };
+  renderEditorQuestions();
+}
+
+function wsAddQuestionOnWorksheet() {
+  if (!currentExam) return;
+  const maxNum = currentExam.questions.reduce((m, q) => Math.max(m, Number(q.num) || 0), 0);
+  const newQ = { num: maxNum + 1, type: "short", multi: false, prompt: `${maxNum + 1}번 문항`, passage: "", choices: [], images: [], answer: "", points: 1, explain: "" };
+  prepareQuestion(newQ, false);
+  currentExam.questions.push(newQ);
+  const idx = currentExam.questions.length - 1;
+  ensureExamOverlays({ page_images: currentExam.page_images, questions: [newQ] });
+  selectedWsSlot = { qIdx: idx, kind: "slot", slotIdx: 0 };
+  renderEditorQuestions();
+}
+
+async function wsAutoRedetectOverlays() {
+  if (!currentExam?.page_images?.length) return;
+  if (!confirm("현재 시험지 페이지 그림에서 빈칸·보기·연결점 위치를 다시 자동 검출할까요?\n(수동으로 옮긴 칸 위치는 초기화됩니다. 정답과 문항 내용은 유지됩니다.)")) return;
+  showLoadingProgress("🔄 답칸 자동 재검출 중...", "페이지에서 빈칸과 보기 기호를 찾고 있습니다...", 25);
+  try {
+    const feats = new Map(), dims = new Map();
+    for (let i = 0; i < currentExam.page_images.length; i++) {
+      const dp = i + 1;
+      const cv = await dataUrlToCanvas(currentExam.page_images[i], 880);
+      if (cv) {
+        dims.set(dp, { w: cv.width, h: cv.height });
+        feats.set(dp, extractPageOverlayFeatures(cv, [], cv.width, cv.height));
+      }
+    }
+    const srcToDisp = new Map(currentExam.page_images.map((_, i) => [i + 1, i + 1]));
+    currentExam.questions.forEach((q) => { delete q.overlay; });
+    buildQuestionOverlays(currentExam.questions, feats, srcToDisp, dims);
+    ensureExamOverlays(currentExam);
+    renderEditorQuestions();
+  } finally {
+    hideLoadingProgress();
+  }
+}
+
+function openSlotSettingsModal(qIdx) {
+  const q = currentExam?.questions[qIdx];
+  if (!q) return;
+  slotSettingsIdx = qIdx;
+  prepareQuestion(q, false);
+  const isChoice = q.type === "choice";
+  const structured = isStructuredQuestion(q);
+  const answerControl = isChoice
+    ? answerCheckboxesHtml(q, qIdx, null, "editor")
+    : structured ? "" : `<input type="text" value="${escapeHtml(q.answer || "")}" placeholder="정확한 정답 (|로 복수 인정)" onchange="setQAnswer(${qIdx}, this.value);openSlotSettingsModal(${qIdx});" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:7px;" />`;
+  const multiHtml = isChoice ? `<label style="display:flex;align-items:center;gap:6px;margin:8px 0;"><input type="checkbox" id="answer-multi-editor-${qIdx}" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${qIdx},this.checked)" /> 복수정답 허용</label>` : "";
+  document.getElementById("slotSettingsTitle").textContent = `⚙ ${q.source_label || q.num}번 문항 세부 설정`;
+  document.getElementById("slotSettingsBody").innerHTML = `
+    <div style="margin-bottom:10px;">${questionNumberInput(q, qIdx)}</div>
+    <h4 style="margin:12px 0 6px;">문제 유형</h4>
+    ${questionTypeOptionsHtml(q, qIdx)}
+    <h4 style="margin:14px 0 6px;">배점 및 채점 방식</h4>
+    <label style="display:block;margin:8px 0;">이 문제 배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${qIdx}].points=parseFloat(this.value)||1" style="width:80px;" /> 점</label>
+    ${multiHtml}
+    ${answerControl ? `<div style="margin:8px 0;">${answerControl}</div>` : ""}
+    ${structured ? responseEditorHtml(q, qIdx) : ""}
+    ${gradingSettingsHtml(q, qIdx)}
+    <div class="field" style="margin-top:12px;"><label>해설 (선택)</label><textarea rows="2" placeholder="해설 입력" onchange="currentExam.questions[${qIdx}].explain=this.value">${escapeHtml(q.explain || "")}</textarea></div>
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;">
+      <button type="button" class="btn btn-red btn-sm" onclick="if(confirm('이 문항을 삭제할까요?')){closeSlotSettingsModal();deleteQuestion(${qIdx});}">이 문항 삭제</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="closeSlotSettingsModal()">적용 완료</button>
+    </div>
+  `;
+  document.getElementById("slotSettingsModal").classList.add("show");
+}
+
+function closeSlotSettingsModal() {
+  document.getElementById("slotSettingsModal").classList.remove("show");
+  slotSettingsIdx = null;
+  if (currentExam) renderEditorQuestions();
+}
+
 function removeImage(qIdx, imgIdx) {
   deleteQuestionImage(qIdx,imgIdx);
 }
@@ -4373,6 +5970,7 @@ async function loadEditorSourcePages(input) {
     if(!pages.length)throw new Error("원본 페이지를 읽지 못했습니다.");
     exam.page_images=pages;document.getElementById("pagePreviewWrap").style.display="block";
     document.getElementById("pagePreviewStrip").innerHTML=pages.map((url,i)=>`<img src="${escapeHtml(url)}" alt="원본 ${i+1}쪽" />`).join("");
+    if(typeof updateReviewSummary==="function")updateReviewSummary();
     editorNotice(`${pages.length}쪽을 불러왔습니다. 기존 문항과 정답은 유지했습니다.`);
     if(request?.exam===exam && (request.qIdx===null || exam.questions[request.qIdx]===request.question))openSourceQuestionBuilder(request.qIdx);
   } catch(error){if(currentExam===exam)editorNotice(error.message || "원본 페이지를 읽지 못했습니다.");}
@@ -4674,16 +6272,19 @@ document.getElementById("saveAndQrBtn").addEventListener("click", async () => {
   showLoadingProgress("☁️ 저장하고 QR 발급 중...", "구글 시트에 시험지를 저장하고 있습니다...", 15);
   creepLoadingProgress(85, "구글 시트에 시험지를 저장하고 있습니다");
   try {
-    currentExam.questions.forEach((q)=>prepareQuestion(q,false));
-    if(currentExam.questions.some((q)=>isStructuredQuestion(q) || imageQuestion(q) || q.text_grading || q.type==="sentence" || q.choice_labels?.length || q.response_items?.some((item)=>item.type))) {
-      const requiredSchema=currentExam.questions.some((q)=>q.type==="matching" && q.response_items?.some((item)=>item.choices?.length))?8:currentExam.questions.some((q)=>q.response_items?.some((item)=>item.type))?7:currentExam.questions.some((q)=>q.choice_labels?.length)?6:currentExam.questions.some((q)=>q.type==="sentence")?5:currentExam.questions.some((q)=>q.text_grading)?4:currentExam.questions.some(imageQuestion)?3:2;
+    currentExam.questions.forEach((q)=>{prepareQuestion(q,false);if(q.overlay)q.overlay=cleanOverlayLayout(q.overlay);});
+    if(currentExam.mode==="worksheet_overlay" || currentExam.questions.some((q)=>isStructuredQuestion(q) || imageQuestion(q) || q.text_grading || q.type==="sentence" || q.choice_labels?.length || q.response_items?.some((item)=>item.type) || Boolean(q.overlay))) {
+      const requiredSchema=(currentExam.mode==="worksheet_overlay" || currentExam.questions.some((q)=>Boolean(q.overlay)))?9:currentExam.questions.some((q)=>q.type==="matching" && q.response_items?.some((item)=>item.choices?.length))?8:currentExam.questions.some((q)=>q.response_items?.some((item)=>item.type))?7:currentExam.questions.some((q)=>q.choice_labels?.length)?6:currentExam.questions.some((q)=>q.type==="sentence")?5:currentExam.questions.some((q)=>q.text_grading)?4:currentExam.questions.some(imageQuestion)?3:2;
       const capabilities=await apiCall({action:"capabilities"});
       if(!capabilities.ok || Number(capabilities.question_schema || 0)<requiredSchema) {
-        alert("원본 이미지와 주관식 채점 설정을 저장하려면 수정된 Code.gs를 Apps Script에 붙여넣고 기존 배포를 새 버전으로 업데이트해 주세요.");
+        alert("원본 이미지, 문제지 위 바로 풀기, 주관식 채점 설정을 저장하려면 수정된 Code.gs를 Apps Script에 붙여넣고 기존 배포를 새 버전으로 업데이트해 주세요.");
         return;
       }
     }
-    const examToSave = currentExam.mode === "cards" ? { ...currentExam, page_images: [] } : currentExam;
+    let examToSave = currentExam.mode === "cards" ? { ...currentExam, page_images: [] } : currentExam;
+    if (examToSave.mode === "worksheet_overlay" && examToSave.page_images?.length && JSON.stringify(examToSave).length > 1800000) {
+      examToSave = { ...examToSave, questions: examToSave.questions.map((q) => ({ ...q, images: [] })) };
+    }
     const data = await apiCall({ action: "save_exam", exam: examToSave });
     if (!data.ok) {
       hideLoadingProgress();
@@ -4744,7 +6345,7 @@ async function deleteExam(examId) {
 function showQrForExam(examId, title, entryPin = "") {
   const baseViewer = getViewerUrl();
   const sep = baseViewer.includes("?") ? "&" : "?";
-  const targetUrl = `${baseViewer}${sep}api=${encodeURIComponent(getApiUrl())}&id=${encodeURIComponent(examId)}&v=8`;
+  const targetUrl = `${baseViewer}${sep}api=${encodeURIComponent(getApiUrl())}&id=${encodeURIComponent(examId)}&v=9`;
   document.getElementById("qrExamTitle").textContent = title;
   const pinBanner = document.getElementById("qrPinBanner");
   if (pinBanner) {
@@ -4809,13 +6410,20 @@ function renderPreviewModal(examObj) {
     <div><b>반</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">반 선택</div></div>
     <div><b>번호</b><div style="border:1px solid var(--border);border-radius:6px;padding:6px;background:#f8fafc;color:var(--muted);">번호 선택</div></div>
   </div></div>`;
-  if (mode === "omr_pages" && target.page_images && target.page_images.length) {
-    html += `<div class="pv-card">${target.page_images.map((u) => `<img src="${u}" style="width:100%;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;" />`).join("")}</div>`;
+  if ((mode === "omr_pages" || mode === "worksheet_overlay") && target.page_images && target.page_images.length) {
+    html += `<div class="pv-card">${target.page_images.map((u, pi) => {
+      if (mode !== "worksheet_overlay") return `<img src="${u}" style="width:100%;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;" />`;
+      const pNum = pi + 1;
+      const boxes = (target.questions || []).flatMap((q) => (q.overlay?.slots || []).filter((s) => (s.page || 1) === pNum).map((s) =>
+        `<div style="position:absolute;left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;border:1.5px solid #2563eb;background:rgba(219,234,254,.55);border-radius:4px;font-size:11px;font-weight:800;color:#1e3a8a;display:flex;align-items:center;justify-content:center;overflow:hidden;">${escapeHtml(s.kind === "choice" ? optionLabel(q, s.option) : String(q.num))}</div>`
+      )).join("");
+      return `<div style="position:relative;margin-bottom:10px;"><img src="${u}" style="display:block;width:100%;border:1px solid var(--border);border-radius:8px;" /><div style="position:absolute;inset:0;pointer-events:none;">${boxes}</div></div>`;
+    }).join("")}</div>`;
   }
   if(isFromEditor)html+=`<div id="pvAnswerSummary" class="pv-card" style="background:#eff6ff;color:var(--navy);"></div>`;
   target.questions.forEach((q,idx) => {
     html += `<div class="pv-card"><div style="white-space:pre-wrap;line-height:1.75;"><strong style="color:var(--navy);margin-right:6px;">${escapeHtml(q.source_label || q.num)}.</strong>${escapeHtml(imageQuestion(q)?"":questionContent(q))}${q.multi ? ' <span style="color:var(--blue);font-size:.95rem;">[모두 고르기]</span>' : ''}</div>`;
-    if (mode!=="omr_pages" && q.images && q.images.length) html += `<div style="display:${imageQuestion(q)?"block":"flex"};flex-wrap:wrap;gap:8px;margin:8px 0;max-width:760px;">${q.images.map((u) => `<img src="${u}" style="${imageQuestion(q)?"display:block;width:100%;":""}max-width:100%;height:auto;border:1px solid var(--border);border-radius:8px;" />`).join("")}</div>`;
+    if (mode!=="omr_pages" && mode!=="worksheet_overlay" && q.images && q.images.length) html += `<div style="display:${imageQuestion(q)?"block":"flex"};flex-wrap:wrap;gap:8px;margin:8px 0;max-width:760px;">${q.images.map((u) => `<img src="${u}" style="${imageQuestion(q)?"display:block;width:100%;":""}max-width:100%;height:auto;border:1px solid var(--border);border-radius:8px;" />`).join("")}</div>`;
     if(isFromEditor) {
       html+=teacherAnswerInputsHtml(q,idx);
       html+=`<div style="margin-top:12px;"><label>이 문항 배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${idx}].points=Math.max(0.5,Number(this.value)||1)" style="width:70px;padding:6px;" /> 점</label></div>`;
@@ -4827,7 +6435,7 @@ function renderPreviewModal(examObj) {
       return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0;"><strong>${escapeHtml(item.label)}</strong>${input}</div>`;
     }).join("");
     else if (["short","sentence"].includes(q.type)) html += `<div style="margin-top:8px;border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--muted);font-size:.95rem;">단답형 답안 입력란</div>`;
-    else if (mode !== "omr_pages") html += q.choices.map((c, ci) => `<div class="pv-choice"><b>${optionLabel(q,ci)}</b> ${escapeHtml(imageQuestion(q)?"":choiceDisplayText(q,ci,c))}</div>`).join("");
+    else if (mode !== "omr_pages" && mode !== "worksheet_overlay") html += q.choices.map((c, ci) => `<div class="pv-choice"><b>${optionLabel(q,ci)}</b> ${escapeHtml(imageQuestion(q)?"":choiceDisplayText(q,ci,c))}</div>`).join("");
     html += `</div>`;
   });
   document.getElementById("previewBody").innerHTML = html;
