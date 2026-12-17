@@ -294,8 +294,21 @@
   .ws-slot-badge { background:#1e3a8a;color:#fff;font-size:11px;font-weight:800;padding:1px 5px;border-radius:4px;line-height:1.25;pointer-events:none;white-space:nowrap; }
   .ws-slot-edit.selected .ws-slot-badge { background:#ea580c; }
   .ws-resize-handle { position:absolute;right:-6px;bottom:-6px;width:16px;height:16px;border-radius:4px;background:#ea580c;border:2px solid #fff;cursor:nwse-resize;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.3); }
-  .ws-dot-edit { position:absolute;transform:translate(-50%,-50%);min-width:28px;height:26px;padding:0 5px;border-radius:999px;border:2px solid #fff;background:#7c3aed;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;z-index:8;box-shadow:0 2px 6px rgba(0,0,0,.28);white-space:nowrap; }
-  .ws-dot-edit.selected { background:#ea580c;transform:translate(-50%,-50%) scale(1.12);z-index:10; }
+  .ws-dot-edit { position:absolute;transform:translate(-50%,-50%);width:16px;height:16px;padding:0;border-radius:999px;border:2.5px solid #fff;background:#7c3aed;cursor:move;touch-action:none;z-index:8;box-shadow:0 2px 5px rgba(0,0,0,.35); }
+  .ws-dot-edit.dot-in { background:#0e7490; }
+  .ws-dot-edit.dot-out { background:#15803d; }
+  .ws-dot-edit.selected { background:#ea580c!important;transform:translate(-50%,-50%) scale(1.18);z-index:11; }
+  .ws-dot-label { position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);pointer-events:none;background:#1e293b;color:#fff;font-size:11px;font-weight:800;padding:1px 5px;border-radius:4px;line-height:1.25;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.32); }
+  .ws-dot-edit.dot-in .ws-dot-label { background:#0e7490; }
+  .ws-dot-edit.dot-out .ws-dot-label { background:#15803d; }
+  .ws-dot-edit.selected .ws-dot-label { background:#ea580c; }
+  .ws-split-box { position:absolute;border:2px solid #0e7490;background:rgba(14,116,144,.12);border-radius:14px;cursor:move;touch-action:none;z-index:6;box-sizing:border-box; }
+  .ws-split-box.horizontal { height:26px;transform:translateY(-50%); }
+  .ws-split-box.vertical { width:26px;transform:translateX(-50%); }
+  .ws-split-box.selected { border-color:#ea580c;background:rgba(234,88,12,.16);box-shadow:0 0 0 3px rgba(234,88,12,.22);z-index:7; }
+  .ws-split-box.group-selected { border-color:#0284c7;background:rgba(2,132,199,.14); }
+  .ws-split-label { position:absolute;top:-21px;left:50%;transform:translateX(-50%);pointer-events:none;background:#0f766e;color:#fff;font-size:11px;font-weight:800;padding:1px 6px;border-radius:4px;line-height:1.25;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3); }
+  .ws-split-box.selected .ws-split-label { background:#ea580c; }
   .ws-guides-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12; }
   .ws-slot-edit.group-selected { border-style:solid;border-color:#2563eb;background:rgba(37,99,235,.22);z-index:7;box-shadow:0 0 0 2px rgba(37,99,235,.25); }
   .ws-slot-edit.multi-selected { border-style:solid;border-color:#9333ea;background:rgba(147,51,234,.18);z-index:8;box-shadow:0 0 0 2px rgba(147,51,234,.28); }
@@ -307,6 +320,7 @@
   .ws-stepper { display:inline-flex;align-items:center;gap:2px;padding:2px 4px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;font-size:.8rem;font-weight:700;white-space:nowrap; }
   .ws-stepper-btn { min-width:24px;min-height:24px!important;padding:0 5px!important;border:1px solid #cbd5e1;border-radius:5px;background:#fff;color:var(--navy);font-weight:800;font-size:.85rem;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center; }
   .ws-stepper-btn:hover:not(:disabled) { background:#eff6ff;border-color:var(--blue);color:var(--blue); }
+  .ws-stepper-btn.active { background:var(--blue);border-color:var(--blue);color:#fff; }
   .ws-stepper-btn:disabled { opacity:.4;cursor:default; }
   .ws-stepper-val { min-width:24px;text-align:center;font-weight:800;color:var(--navy);padding:0 2px; }
   .ws-stepper input[type="number"] { width:46px;min-height:24px;padding:1px 3px;font-size:.8rem;text-align:center;border:1px solid var(--border);border-radius:5px; }
@@ -317,6 +331,8 @@
   .ws-more-panel { position:absolute;top:calc(100% + 4px);right:0;z-index:60;min-width:290px;max-width:440px;padding:10px;background:#fff;border:1px solid #93c5fd;border-radius:10px;box-shadow:0 10px 26px rgba(15,23,42,.18);display:flex;flex-direction:column;gap:8px; }
   .ws-more-row { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
   .ws-group-frame { position:absolute;border:2px dashed #0284c7;background:rgba(14,165,233,.04);border-radius:8px;pointer-events:none;z-index:4;box-sizing:border-box; }
+  .ws-group-frame[data-frame-kind="matching-split"] { border-color:#0f766e;background:rgba(15,118,110,.05); }
+  .ws-group-frame[data-frame-kind="matching-split"] .ws-frame-tag, .ws-group-frame[data-frame-kind="matching-split"] .ws-frame-handle { background:#0f766e; }
   .ws-frame-tag { position:absolute;top:-22px;left:0;background:#0284c7;color:#fff;font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;white-space:nowrap;cursor:move;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.2);user-select:none; }
   .ws-frame-handle { position:absolute;background:#0284c7;border:2px solid #fff;border-radius:4px;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.25);touch-action:none; }
   .ws-frame-handle-e { right:-6px;top:50%;transform:translateY(-50%);width:10px;height:22px;cursor:ew-resize; }
@@ -6448,17 +6464,141 @@ function wsSetMatchingStageDotCount(qIdx, stageIdx, dotCount) {
   renderEditorQuestions();
 }
 
+function wsSplitPairOrientation(pt) {
+  if (!pt || !Number.isFinite(pt.outX) || !Number.isFinite(pt.outY)) return "horizontal";
+  return Math.abs(pt.outY - pt.y) > Math.abs(pt.outX - pt.x) + 0.2 ? "vertical" : "horizontal";
+}
+
+function wsMatchingSplitOrientation(grp) {
+  const targets = grp?.questions?.[0]?.overlay?.matching?.targets || [];
+  let sumDx = 0;
+  let sumDy = 0;
+  let cnt = 0;
+  for (let st = 0; st < targets.length - 1; st++) {
+    (targets[st] || []).forEach((pt) => {
+      if (pt && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+        sumDx += Math.abs(pt.outX - pt.x);
+        sumDy += Math.abs(pt.outY - pt.y);
+        cnt++;
+      }
+    });
+  }
+  return cnt && sumDy > sumDx + 0.2 ? "vertical" : "horizontal";
+}
+
+function wsSplitBoxGeom(pt) {
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const dir = wsSplitPairOrientation(pt);
+  if (dir === "vertical") {
+    const left = round2((pt.x + pt.outX) / 2);
+    const top = round2(Math.min(pt.y, pt.outY));
+    const height = round2(Math.max(2, Math.abs(pt.outY - pt.y)));
+    return { dir, left, top, height, cssText: `left:${left}%;top:${top}%;height:${height}%;` };
+  }
+  const left = round2(Math.min(pt.x, pt.outX));
+  const top = round2((pt.y + pt.outY) / 2);
+  const width = round2(Math.max(2, Math.abs(pt.outX - pt.x)));
+  return { dir, left, top, width, cssText: `left:${left}%;top:${top}%;width:${width}%;` };
+}
+
+function wsSyncSplitBoxDom(leadIdx, st, ti) {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById(`ws-split-box-${leadIdx}-${st}-${ti}`);
+  if (!el) return;
+  const pt = currentExam?.questions?.[leadIdx]?.overlay?.matching?.targets?.[st]?.[ti];
+  if (!pt || !Number.isFinite(pt.outX) || !Number.isFinite(pt.outY)) return;
+  const geom = wsSplitBoxGeom(pt);
+  if (el.classList) {
+    el.classList.toggle("horizontal", geom.dir === "horizontal");
+    el.classList.toggle("vertical", geom.dir === "vertical");
+  }
+  el.style.left = `${geom.left}%`;
+  el.style.top = `${geom.top}%`;
+  if (geom.dir === "vertical") {
+    el.style.width = "";
+    el.style.height = `${geom.height}%`;
+  } else {
+    el.style.width = `${geom.width}%`;
+    el.style.height = "";
+  }
+}
+
+function wsSyncGroupSplitBoxesDom(leadIdx) {
+  const targets = currentExam?.questions?.[leadIdx]?.overlay?.matching?.targets || [];
+  targets.forEach((arr, st) => {
+    (arr || []).forEach((pt, ti) => {
+      if (pt && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) wsSyncSplitBoxDom(leadIdx, st, ti);
+    });
+  });
+}
+
+function wsSetMatchingSplitOrientation(qIdx, orientation = "horizontal") {
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  const dir = orientation === "vertical" ? "vertical" : "horizontal";
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const firstQ = grp.questions[0];
+  const targets = firstQ.overlay?.matching?.targets || [];
+  if (targets.length < 2) return;
+
+  const spans = [];
+  for (let st = 0; st < targets.length - 1; st++) {
+    (targets[st] || []).forEach((pt) => {
+      if (pt && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+        const d = Math.hypot(pt.outX - pt.x, pt.outY - pt.y);
+        if (d > 0.5) spans.push(d);
+      }
+    });
+  }
+  const gap = spans.length
+    ? Math.max(4, Math.min(30, round2(spans.reduce((s, v) => s + v, 0) / spans.length)))
+    : (dir === "vertical" ? 12 : 16);
+
+  for (let st = 0; st < targets.length - 1; st++) {
+    (targets[st] || []).forEach((pt) => {
+      if (!pt) return;
+      const cx = Number.isFinite(pt.outX) ? round2((pt.x + pt.outX) / 2) : pt.x;
+      const cy = Number.isFinite(pt.outY) ? round2((pt.y + pt.outY) / 2) : pt.y;
+      if (dir === "vertical") {
+        pt.x = Math.max(2, Math.min(98, cx));
+        pt.outX = pt.x;
+        pt.y = round2(Math.max(2, Math.min(98 - gap, cy - gap / 2)));
+        pt.outY = round2(Math.min(98, pt.y + gap));
+      } else {
+        pt.y = Math.max(2, Math.min(98, cy));
+        pt.outY = pt.y;
+        pt.x = round2(Math.max(2, Math.min(98 - gap, cx - gap / 2)));
+        pt.outX = round2(Math.min(98, pt.x + gap));
+      }
+    });
+  }
+  firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
+  wsStatusNote = dir === "vertical" ? "입·출 박스를 세로 배치로 전환했습니다." : "입·출 박스를 가로 배치로 전환했습니다.";
+  renderEditorQuestions();
+}
+
 function wsToggleMatchingSplitDots(qIdx, split) {
   const grp = wsFindMatchingGroupByQIdx(qIdx);
   if (!grp) return;
   const targets = grp.questions[0].overlay?.matching?.targets || [];
   const round2 = (v) => Math.round(v * 100) / 100;
+  const srcPts = grp.questions.map((m) => m.overlay?.matching?.source).filter(Boolean);
+  const tgt0Pts = (targets[0] || []).filter(Boolean);
+  const avg = (arr) => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : 0;
+  const dxCols = Math.abs(avg(tgt0Pts.map((p) => p.x)) - avg(srcPts.map((p) => p.x)));
+  const dyCols = Math.abs(avg(tgt0Pts.map((p) => p.y)) - avg(srcPts.map((p) => p.y)));
+  const isVert = Boolean(srcPts.length && tgt0Pts.length && dyCols > dxCols + 2);
   for (let st = 0; st < targets.length - 1; st++) {
     (targets[st] || []).forEach((pt) => {
       if (!pt) return;
       if (split) {
-        pt.outX = Math.min(97, round2((pt.x || 50) + 5.5));
-        pt.outY = pt.y;
+        if (isVert) {
+          pt.outX = pt.x;
+          pt.outY = Math.min(97, round2((pt.y || 50) + 6));
+        } else {
+          pt.outX = Math.min(97, round2((pt.x || 50) + 5.5));
+          pt.outY = pt.y;
+        }
       } else {
         delete pt.outX;
         delete pt.outY;
@@ -6560,15 +6700,18 @@ function wsMatchingMetrics(grp) {
   }
   const colGap = colGaps.length ? Math.max(2, Math.min(45, round2(colGaps.reduce((s, v) => s + v, 0) / colGaps.length))) : 14;
 
+  const splitDir = wsMatchingSplitOrientation(grp);
   const splitDiffs = [];
   for (let st = 0; st < targets.length - 1; st++) {
     (targets[st] || []).forEach((pt) => {
-      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.outX)) splitDiffs.push(pt.outX - pt.x);
+      if (pt && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+        splitDiffs.push(splitDir === "vertical" ? Math.abs(pt.outY - pt.y) : Math.abs(pt.outX - pt.x));
+      }
     });
   }
   const hasSplit = splitDiffs.length > 0;
   const splitGap = hasSplit ? Math.max(2, Math.min(45, round2(splitDiffs.reduce((s, v) => s + v, 0) / splitDiffs.length))) : 20;
-  return { colGap, rowGap, splitGap, hasSplit };
+  return { colGap, rowGap, splitGap, hasSplit, splitDir };
 }
 
 function wsSetMatchingColGap(qIdx, gapVal) {
@@ -6647,8 +6790,11 @@ function wsSetMatchingRowGap(qIdx, gapVal) {
   targets.forEach((stTargets) => {
     (stTargets || []).forEach((pt, ti) => {
       if (!pt) return;
+      const splitDy = wsSplitPairOrientation(pt) === "vertical" ? (pt.outY - pt.y) : 0;
       pt.y = Math.min(96, round2(baseY + ti * gap));
-      if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) pt.outY = pt.y;
+      if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+        pt.outY = Math.min(98, round2(pt.y + splitDy));
+      }
     });
   });
   firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
@@ -6664,6 +6810,31 @@ function wsSetMatchingSplitGap(qIdx, gapVal) {
   const firstQ = grp.questions[0];
   const targets = firstQ.overlay?.matching?.targets || [];
   if (targets.length < 2) return;
+  if (wsMatchingSplitOrientation(grp) === "vertical") {
+    for (let st = 0; st < targets.length - 1; st++) {
+      let maxOutY = 0;
+      (targets[st] || []).forEach((pt) => {
+        if (!pt) return;
+        pt.outX = pt.x;
+        pt.outY = Math.min(97, round2(pt.y + gap));
+        if (pt.outY > maxOutY) maxOutY = pt.outY;
+      });
+      const nextArr = targets[st + 1] || [];
+      const nextYs = nextArr.map((p) => p?.y).filter(Number.isFinite);
+      if (nextYs.length && Math.min(...nextYs) < maxOutY + 2) {
+        const shift = round2(maxOutY + 4 - Math.min(...nextYs));
+        nextArr.forEach((np) => {
+          if (!np) return;
+          np.y = Math.min(98, round2(np.y + shift));
+          if (Number.isFinite(np.outY)) np.outY = Math.min(98, round2(np.outY + shift));
+        });
+      }
+    }
+    firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
+    wsStatusNote = `중간 단 입↕출 높이를 ${gap}%로 맞췄습니다.`;
+    renderEditorQuestions();
+    return;
+  }
   const { colGap } = wsMatchingMetrics(grp);
   const splitStages = Math.max(1, targets.length - 1);
   const srcXs = grp.questions.map((m) => m.overlay?.matching?.source?.x).filter(Number.isFinite);
@@ -6716,8 +6887,9 @@ function wsAlignMatchingRows(qIdx) {
       const ny = arr.length === srcYs.length
         ? srcYs[ti]
         : (arr.length <= 1 ? minY : round2(minY + ((maxY - minY) * ti) / (arr.length - 1)));
+      const splitDy = wsSplitPairOrientation(pt) === "vertical" ? (pt.outY - pt.y) : 0;
       pt.y = ny;
-      if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) pt.outY = ny;
+      if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) pt.outY = Math.min(98, round2(ny + splitDy));
     });
   });
   firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
@@ -7241,10 +7413,22 @@ function wsAnswerQuickActionsHtml() {
 
 function wsSyncMultiSelectionDom() {
   if (typeof document?.querySelectorAll !== "function") return;
-  document.querySelectorAll(".ws-slot.is-selected,.ws-slot-edit.selected,.ws-slot-edit.group-selected,.ws-slot-edit.multi-selected,.ws-dot-edit.selected")
+  document.querySelectorAll(".ws-slot.is-selected,.ws-slot-edit.selected,.ws-slot-edit.group-selected,.ws-slot-edit.multi-selected,.ws-dot-edit.selected,.ws-split-box.selected,.ws-split-box.group-selected")
     .forEach((el) => el.classList.remove("is-selected", "selected", "group-selected", "multi-selected"));
   if (!selectedWsSlot) return;
   const { qIdx, kind, slotIdx, stage, itemIdx } = selectedWsSlot;
+  if (kind === "split") {
+    const st = stage ?? 0;
+    const ti = itemIdx ?? 0;
+    const box = document.getElementById(`ws-split-box-${qIdx}-${st}-${ti}`);
+    if (box) box.classList.add("selected");
+    const arr = currentExam?.questions?.[qIdx]?.overlay?.matching?.targets?.[st] || [];
+    arr.forEach((_, idx2) => {
+      if (idx2 === ti) return;
+      document.getElementById(`ws-split-box-${qIdx}-${st}-${idx2}`)?.classList.add("group-selected");
+    });
+    return;
+  }
   const target = document.getElementById(kind === "slot" ? `ws-slot-${qIdx}-${slotIdx}` : `ws-dot-${qIdx}-${kind}-${stage ?? 0}-${itemIdx ?? 0}`);
   if (target) target.classList.add(worksheetSubMode === "layout" ? "selected" : "is-selected");
   if (worksheetSubMode === "layout" && kind === "slot") {
@@ -7673,7 +7857,9 @@ function wsLayoutBarHtml() {
   const label = slot
     ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}`
     : matchGrp
-      ? `선 잇기 (${matchGrp.questions.map((m) => m.source_label || m.num).join("·")}번)`
+      ? (selectedWsSlot.kind === "split"
+        ? `선 잇기 (${matchGrp.questions.map((m) => m.source_label || m.num).join("·")}번 · ${(selectedWsSlot.stage ?? 0) + 1}단 입↔출)`
+        : `선 잇기 (${matchGrp.questions.map((m) => m.source_label || m.num).join("·")}번)`)
       : `${q.source_label || q.num}번 · 연결점`;
   const multiHtml = q.type === "choice"
     ? `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;"><input type="checkbox" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked);renderEditorQuestions()" style="width:18px;height:18px;" /> 복수정답</label>`
@@ -7708,7 +7894,7 @@ function wsLayoutBarHtml() {
     const firstM = matchGrp.questions[0];
     const qCnt = matchGrp.questions.length;
     const stCount = Math.max(1, (firstM.response_items || []).length || 1);
-    const { colGap, rowGap, splitGap, hasSplit } = wsMatchingMetrics(matchGrp);
+    const { colGap, rowGap, splitGap, hasSplit, splitDir } = wsMatchingMetrics(matchGrp);
     const r1 = (v) => Math.round(v * 10) / 10;
     const stageDotsSteppers = Array.from({ length: stCount }, (_, st) => {
       const cnt = (firstM.response_items?.[st]?.choices?.length) || (st === 0 ? firstM.choices?.length : 0) || 3;
@@ -7731,6 +7917,10 @@ function wsLayoutBarHtml() {
       </span>
       ${stageDotsSteppers}
       ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ${hasSplit ? "checked" : ""} onchange="wsToggleMatchingSplitDots(${idx},this.checked)" style="width:15px;height:15px;" /> 입·출 분리</label>` : ""}
+      ${stCount >= 2 && hasSplit ? `<span class="ws-stepper" title="입↔출 박스 배치 방향">입·출
+        <button type="button" class="ws-stepper-btn ${splitDir === "horizontal" ? "active" : ""}" onclick="wsSetMatchingSplitOrientation(${idx},'horizontal')">↔가로</button>
+        <button type="button" class="ws-stepper-btn ${splitDir === "vertical" ? "active" : ""}" onclick="wsSetMatchingSplitOrientation(${idx},'vertical')">↕세로</button>
+      </span>` : ""}
     </span>`;
     moreSpecificHtml = `<div class="ws-more-row">
         <span class="ws-stepper" title="열 사이 가로 간격(%) 일괄 조절">가로간격
@@ -7911,7 +8101,7 @@ function renderWorksheetEditor(list) {
           if (!src) return;
           const qIdx = grp.qIndices[rIdx];
           const isSel = selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "source";
-          layerHtml += `<div id="ws-dot-${qIdx}-source-0-0" class="ws-dot-edit ${isSel ? "selected" : ""}" style="left:${src.x}%;top:${src.y}%;" onpointerdown="wsLayoutPointerDown(event,${qIdx},'source',0,false,{stage:0,itemIdx:0})">${escapeHtml(q.source_label || q.num)}</div>`;
+          layerHtml += `<div id="ws-dot-${qIdx}-source-0-0" class="ws-dot-edit ${isSel ? "selected" : ""}" style="left:${src.x}%;top:${src.y}%;" onpointerdown="wsLayoutPointerDown(event,${qIdx},'source',0,false,{stage:0,itemIdx:0})"><span class="ws-dot-label">${escapeHtml(q.source_label || q.num)}</span></div>`;
         });
         const leadIdx = grp.qIndices[0];
         targets.forEach((stTargets, st) => {
@@ -7921,10 +8111,16 @@ function renderWorksheetEditor(list) {
             const lbl = optionLabel(optList, ti);
             const hasOut = Number.isFinite(pt.outX) && Number.isFinite(pt.outY);
             const selIn = selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "target" && selectedWsSlot?.stage === st && selectedWsSlot?.itemIdx === ti;
-            layerHtml += `<div id="ws-dot-${leadIdx}-target-${st}-${ti}" class="ws-dot-edit ${selIn ? "selected" : ""}" style="left:${pt.x}%;top:${pt.y}%;background:#0e7490;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'target',0,false,{stage:${st},itemIdx:${ti}})">${escapeHtml(lbl)}${hasOut ? "입" : ""}</div>`;
             if (hasOut) {
+              const geom = wsSplitBoxGeom(pt);
+              const selSplit = selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "split" && selectedWsSlot?.stage === st && selectedWsSlot?.itemIdx === ti;
+              const selStageSplit = !selSplit && selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "split" && selectedWsSlot?.stage === st;
+              layerHtml += `<div id="ws-split-box-${leadIdx}-${st}-${ti}" class="ws-split-box ${geom.dir} ${selSplit ? "selected" : selStageSplit ? "group-selected" : ""}" style="${geom.cssText}" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'split',0,false,{stage:${st},itemIdx:${ti}})"><span class="ws-split-label">${escapeHtml(lbl)} 입↔출</span></div>`;
+              layerHtml += `<div id="ws-dot-${leadIdx}-target-${st}-${ti}" class="ws-dot-edit dot-in ${selIn ? "selected" : ""}" style="left:${pt.x}%;top:${pt.y}%;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'target',0,false,{stage:${st},itemIdx:${ti}})"><span class="ws-dot-label">입</span></div>`;
               const selOut = selectedWsSlot?.qIdx === leadIdx && selectedWsSlot?.kind === "out" && selectedWsSlot?.stage === st && selectedWsSlot?.itemIdx === ti;
-              layerHtml += `<div id="ws-dot-${leadIdx}-out-${st}-${ti}" class="ws-dot-edit ${selOut ? "selected" : ""}" style="left:${pt.outX}%;top:${pt.outY}%;background:#15803d;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'out',0,false,{stage:${st},itemIdx:${ti}})">${escapeHtml(lbl)}출</div>`;
+              layerHtml += `<div id="ws-dot-${leadIdx}-out-${st}-${ti}" class="ws-dot-edit dot-out ${selOut ? "selected" : ""}" style="left:${pt.outX}%;top:${pt.outY}%;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'out',0,false,{stage:${st},itemIdx:${ti}})"><span class="ws-dot-label">출</span></div>`;
+            } else {
+              layerHtml += `<div id="ws-dot-${leadIdx}-target-${st}-${ti}" class="ws-dot-edit dot-in ${selIn ? "selected" : ""}" style="left:${pt.x}%;top:${pt.y}%;" onpointerdown="wsLayoutPointerDown(event,${leadIdx},'target',0,false,{stage:${st},itemIdx:${ti}})"><span class="ws-dot-label">${escapeHtml(lbl)}</span></div>`;
             }
           });
         });
@@ -8283,6 +8479,43 @@ function wsComputeGroupFrame(qIdx, pageNum = 1) {
   if (q.type === "matching") {
     const grp = wsFindMatchingGroupByQIdx(qIdx);
     if (!grp || (grp.page || 1) !== pageNum) return null;
+    if (selectedWsSlot?.kind === "split" && grp.qIndices.includes(selectedWsSlot.qIdx)) {
+      const stage = selectedWsSlot.stage ?? 0;
+      const splitArr = grp.questions[0]?.overlay?.matching?.targets?.[stage] || [];
+      const splitPts = [];
+      splitArr.forEach((pt) => {
+        if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+          splitPts.push({ x: pt.x, y: pt.y }, { x: pt.outX, y: pt.outY });
+        }
+      });
+      if (splitPts.length >= 2) {
+        const minX = Math.min(...splitPts.map((p) => p.x));
+        const maxX = Math.max(...splitPts.map((p) => p.x));
+        const minY = Math.min(...splitPts.map((p) => p.y));
+        const maxY = Math.max(...splitPts.map((p) => p.y));
+        const padX = 2.0;
+        const padY = 2.4;
+        const x = round2(Math.max(0.2, minX - padX));
+        const y = round2(Math.max(0.2, minY - padY));
+        const r = round2(Math.min(99.8, maxX + padX));
+        const b = round2(Math.min(99.8, maxY + padY));
+        return {
+          kind: "matching-split",
+          qIdx: grp.qIndices[0],
+          stage,
+          pageNum,
+          x,
+          y,
+          w: round2(r - x),
+          h: round2(b - y),
+          minX,
+          maxX,
+          minY,
+          maxY,
+          label: `${stage + 1}단 입·출 · 간격`,
+        };
+      }
+    }
     const pts = [];
     grp.questions.forEach((m) => {
       const s = m.overlay?.matching?.source;
@@ -8348,11 +8581,12 @@ function wsComputeGroupFrame(qIdx, pageNum = 1) {
 
 function wsGroupFrameHtml(frame) {
   if (!frame) return "";
+  const stArg = frame.stage ?? 0;
   return `<div id="ws-group-frame-${frame.pageNum}" class="ws-group-frame" data-frame-kind="${frame.kind}" style="left:${frame.x}%;top:${frame.y}%;width:${frame.w}%;height:${frame.h}%;">
-    <span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum})">⤢ ${escapeHtml(frame.label)}</span>
-    <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum})"></span>
-    <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum})"></span>
-    <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum})"></span>
+    <span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum},${stArg})">⤢ ${escapeHtml(frame.label)}</span>
+    <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum},${stArg})"></span>
+    <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum},${stArg})"></span>
+    <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum},${stArg})"></span>
   </div>`;
 }
 
@@ -8391,15 +8625,16 @@ function wsRefreshGroupFrameDom() {
     node.className = "ws-group-frame";
     if (node.dataset) node.dataset.frameKind = frame.kind;
     node.style.cssText = `left:${frame.x}%;top:${frame.y}%;width:${frame.w}%;height:${frame.h}%;`;
-    node.innerHTML = `<span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum})">⤢ ${escapeHtml(frame.label)}</span>
-      <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum})"></span>
-      <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum})"></span>
-      <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum})"></span>`;
+    const stArg = frame.stage ?? 0;
+    node.innerHTML = `<span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum},${stArg})">⤢ ${escapeHtml(frame.label)}</span>
+      <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum},${stArg})"></span>
+      <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum},${stArg})"></span>
+      <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum},${stArg})"></span>`;
     layer.appendChild(node);
   }
 }
 
-function wsFramePointerDown(event, qIdx, frameKind, mode, pageNum) {
+function wsFramePointerDown(event, qIdx, frameKind, mode, pageNum, stage = 0) {
   if (event.button > 0) return;
   event.stopPropagation?.();
   event.preventDefault?.();
@@ -8408,8 +8643,47 @@ function wsFramePointerDown(event, qIdx, frameKind, mode, pageNum) {
   const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
   if (!wrap) return;
   const rect = wrap.getBoundingClientRect();
-  if (selectedWsSlot?.qIdx !== qIdx) {
-    wsSelectSlot(qIdx, frameKind === "matching" ? "source" : "slot", 0, { skipFrameRefresh: true });
+  if (selectedWsSlot?.qIdx !== qIdx || (frameKind === "matching-split" && selectedWsSlot?.kind !== "split")) {
+    wsSelectSlot(qIdx, frameKind === "matching-split" ? "split" : (frameKind === "matching" ? "source" : "slot"), 0, {
+      stage,
+      itemIdx: 0,
+      skipFrameRefresh: true,
+    });
+  }
+  if (frameKind === "matching-split") {
+    const grp = wsFindMatchingGroupByQIdx(qIdx);
+    if (!grp) return;
+    const arr = grp.questions[0]?.overlay?.matching?.targets?.[stage] || [];
+    const origSplitPts = arr.map((pt, ti) => (
+      pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) && Number.isFinite(pt.outX) && Number.isFinite(pt.outY)
+        ? { ti, x: pt.x, y: pt.y, outX: pt.outX, outY: pt.outY }
+        : null
+    )).filter(Boolean);
+    if (!origSplitPts.length) return;
+    const xs = origSplitPts.flatMap((p) => [p.x, p.outX]);
+    const ys = origSplitPts.flatMap((p) => [p.y, p.outY]);
+    wsEditDrag = {
+      kind: "frame",
+      frameKind,
+      mode,
+      qIdx: grp.qIndices[0],
+      stage,
+      pageNum,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      rect,
+      origSplitPts,
+      origMinX: Math.min(...xs),
+      origMaxX: Math.max(...xs),
+      origMinY: Math.min(...ys),
+      origMaxY: Math.max(...ys),
+      origAnchorMinX: Math.min(...origSplitPts.map((p) => p.x)),
+      origAnchorMaxX: Math.max(...origSplitPts.map((p) => p.x)),
+      origAnchorMinY: Math.min(...origSplitPts.map((p) => p.y)),
+      origAnchorMaxY: Math.max(...origSplitPts.map((p) => p.y)),
+    };
+    return;
   }
   if (frameKind === "matching") {
     const grp = wsFindMatchingGroupByQIdx(qIdx);
@@ -8519,6 +8793,7 @@ function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
   let orig = { x: 10, y: 10, w: 12, h: 4 };
   let origSlots = null;
   let origColPts = null;
+  let origSplitPairs = null;
   let matchGroupQIndices = null;
   if (kind === "slot") {
     orig = { ...q.overlay.slots[slotIdx] };
@@ -8545,14 +8820,33 @@ function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
       const pt = arr[extra.itemIdx];
       orig = { x: pt.outX, y: pt.outY, w: 0, h: 0 };
       origColPts = arr.map((p, ti) => (p && Number.isFinite(p.outX) && Number.isFinite(p.outY)) ? { ti, x: p.outX, y: p.outY } : null).filter(Boolean);
+    } else if (kind === "split") {
+      const leadQ = mGrp?.questions?.[0] || q;
+      const arr = leadQ.overlay.matching.targets[extra.stage] || [];
+      const pt = arr[extra.itemIdx];
+      if (!pt) return;
+      orig = {
+        x: pt.x,
+        y: pt.y,
+        outX: Number.isFinite(pt.outX) ? pt.outX : pt.x,
+        outY: Number.isFinite(pt.outY) ? pt.outY : pt.y,
+        w: 0,
+        h: 0,
+      };
+      origSplitPairs = arr.map((p, ti) => (
+        p && Number.isFinite(p.outX) && Number.isFinite(p.outY)
+          ? { ti, x: p.x, y: p.y, outX: p.outX, outY: p.outY }
+          : null
+      )).filter(Boolean);
     }
   }
   wsEditDrag = {
     qIdx, kind, slotIdx, stage: extra.stage ?? 0, itemIdx: extra.itemIdx ?? 0,
     resize: Boolean(resize), pageNum, pointerId: event.pointerId,
     startX: event.clientX, startY: event.clientY,
-    origX: orig.x, origY: orig.y, origW: orig.w, origH: orig.h,
-    origSlots, origColPts, matchGroupQIndices,
+    origX: orig.x, origY: orig.y, origOutX: orig.outX ?? orig.x, origOutY: orig.outY ?? orig.y,
+    origW: orig.w, origH: orig.h,
+    origSlots, origColPts, origSplitPairs, matchGroupQIndices,
     lastValidDx: 0, lastValidDy: 0,
     cloneDrag: Boolean((event.ctrlKey || event.metaKey) && !resize && kind === "slot"),
     clonedYet: false,
@@ -8610,6 +8904,86 @@ function wsApplyLayoutDragMove(event) {
   const q = currentExam?.questions[d.qIdx];
   if (!q) return;
   if (d.kind === "frame") {
+    if (d.frameKind === "matching-split") {
+      const leadIdx = d.qIdx;
+      const arr = currentExam.questions?.[leadIdx]?.overlay?.matching?.targets?.[d.stage] || [];
+      if (d.mode === "move") {
+        let mDx = dxPct;
+        let mDy = dyPct;
+        if (event.shiftKey) {
+          if (Math.abs(dxPx) >= Math.abs(dyPx)) mDy = 0;
+          else mDx = 0;
+        }
+        const cDx = round2(Math.max(1 - d.origMinX, Math.min(99 - d.origMaxX, mDx)));
+        const cDy = round2(Math.max(1 - d.origMinY, Math.min(99 - d.origMaxY, mDy)));
+        d.origSplitPts.forEach((p) => {
+          const pt = arr[p.ti];
+          if (!pt) return;
+          pt.x = round2(p.x + cDx);
+          pt.y = round2(p.y + cDy);
+          pt.outX = round2(p.outX + cDx);
+          pt.outY = round2(p.outY + cDy);
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${d.stage}-${p.ti}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${d.stage}-${p.ti}`);
+          if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+        });
+      } else {
+        const colSpan = d.origAnchorMaxX - d.origAnchorMinX;
+        const rowSpan = d.origAnchorMaxY - d.origAnchorMinY;
+        const avg = (list) => list.length ? list.reduce((s, v) => s + v, 0) / list.length : 0;
+        let scaleX = 1;
+        let scaleY = 1;
+        let fixedW = null;
+        let fixedH = null;
+        if (d.mode === "e" || d.mode === "se") {
+          if (colSpan >= 1.5) {
+            const targetSpanX = Math.max(2, Math.min(99 - d.origAnchorMinX, colSpan + dxPct));
+            scaleX = targetSpanX / colSpan;
+          } else {
+            const avgW = avg(d.origSplitPts.map((p) => Math.abs(p.outX - p.x)));
+            fixedW = round2(Math.max(2, Math.min(99 - d.origAnchorMaxX, avgW + dxPct)));
+          }
+        }
+        if (d.mode === "s" || d.mode === "se") {
+          if (rowSpan >= 1.5) {
+            const targetSpanY = Math.max(2, Math.min(99 - d.origAnchorMinY, rowSpan + dyPct));
+            scaleY = targetSpanY / rowSpan;
+          } else {
+            const avgH = avg(d.origSplitPts.map((p) => Math.abs(p.outY - p.y)));
+            fixedH = round2(Math.max(2, Math.min(99 - d.origAnchorMaxY, avgH + dyPct)));
+          }
+        }
+        d.origSplitPts.forEach((p) => {
+          const pt = arr[p.ti];
+          if (!pt) return;
+          if (fixedW !== null) {
+            pt.x = p.x;
+            pt.outX = round2(Math.min(99, p.x + fixedW));
+          } else {
+            const nx = round2(Math.max(1, Math.min(99, d.origAnchorMinX + (p.x - d.origAnchorMinX) * scaleX)));
+            pt.x = nx;
+            pt.outX = round2(Math.max(1, Math.min(99, nx + (p.outX - p.x))));
+          }
+          if (fixedH !== null) {
+            pt.y = p.y;
+            pt.outY = round2(Math.min(99, p.y + fixedH));
+          } else {
+            const ny = round2(Math.max(1, Math.min(99, d.origAnchorMinY + (p.y - d.origAnchorMinY) * scaleY)));
+            pt.y = ny;
+            pt.outY = round2(Math.max(1, Math.min(99, ny + (p.outY - p.y))));
+          }
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${d.stage}-${p.ti}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${d.stage}-${p.ti}`);
+          if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+        });
+      }
+      wsSyncGroupSplitBoxesDom(leadIdx);
+      syncWsTeacherMatchingSvg(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
+      return;
+    }
     if (d.frameKind === "matching") {
       const leadIdx = d.matchGroupQIndices?.[0] ?? d.qIdx;
       const leadQ = currentExam.questions?.[leadIdx];
@@ -8683,6 +9057,7 @@ function wsApplyLayoutDragMove(event) {
           }
         });
       }
+      wsSyncGroupSplitBoxesDom(leadIdx);
       syncWsTeacherMatchingSvg(d.pageNum);
       wsSyncGroupFrameDom(d.pageNum);
       return;
@@ -9007,6 +9382,48 @@ function wsApplyLayoutDragMove(event) {
         if (snapY !== null) { ny = snapY; guides.push({ axis: "y", pos: snapY }); }
       }
     }
+    if (d.kind === "split") {
+      const leadIdx = d.matchGroupQIndices?.[0] ?? d.qIdx;
+      const leadQ = currentExam?.questions?.[leadIdx];
+      const arr = leadQ?.overlay?.matching?.targets?.[d.stage] || [];
+      if (wsMatchingColumnLock && d.origSplitPairs?.length >= 2) {
+        const xs = d.origSplitPairs.flatMap((p) => [p.x, p.outX]);
+        const ys = d.origSplitPairs.flatMap((p) => [p.y, p.outY]);
+        const cDx = round2(Math.max(1 - Math.min(...xs), Math.min(99 - Math.max(...xs), nx - d.origX)));
+        const cDy = round2(Math.max(1 - Math.min(...ys), Math.min(99 - Math.max(...ys), ny - d.origY)));
+        d.origSplitPairs.forEach((p) => {
+          const pt = arr[p.ti];
+          if (!pt) return;
+          pt.x = round2(p.x + cDx);
+          pt.y = round2(p.y + cDy);
+          pt.outX = round2(p.outX + cDx);
+          pt.outY = round2(p.outY + cDy);
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${d.stage}-${p.ti}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${d.stage}-${p.ti}`);
+          if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+        });
+      } else {
+        const pt = arr[d.itemIdx];
+        if (pt) {
+          const cDx = round2(Math.max(1 - Math.min(d.origX, d.origOutX), Math.min(99 - Math.max(d.origX, d.origOutX), nx - d.origX)));
+          const cDy = round2(Math.max(1 - Math.min(d.origY, d.origOutY), Math.min(99 - Math.max(d.origY, d.origOutY), ny - d.origY)));
+          pt.x = round2(d.origX + cDx);
+          pt.y = round2(d.origY + cDy);
+          pt.outX = round2(d.origOutX + cDx);
+          pt.outY = round2(d.origOutY + cDy);
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${d.stage}-${d.itemIdx}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${d.stage}-${d.itemIdx}`);
+          if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+        }
+      }
+      wsRenderGuides(d.pageNum, guides);
+      wsSyncGroupSplitBoxesDom(leadIdx);
+      syncWsTeacherMatchingSvg(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
+      return;
+    }
     if (wsMatchingColumnLock && d.origColPts?.length >= 2) {
       const minX = Math.min(...d.origColPts.map((p) => p.x));
       const maxX = Math.max(...d.origColPts.map((p) => p.x));
@@ -9047,7 +9464,9 @@ function wsApplyLayoutDragMove(event) {
       const el = document.getElementById(`ws-dot-${d.qIdx}-${d.kind}-${d.stage}-${d.itemIdx}`);
       if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
     }
+    const leadSyncIdx = d.matchGroupQIndices?.[0] ?? d.qIdx;
     wsRenderGuides(d.pageNum, guides);
+    wsSyncGroupSplitBoxesDom(leadSyncIdx);
     syncWsTeacherMatchingSvg(d.pageNum);
     wsSyncGroupFrameDom(d.pageNum);
   }
