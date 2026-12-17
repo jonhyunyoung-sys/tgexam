@@ -310,6 +310,18 @@
   .ws-stepper-btn:disabled { opacity:.4;cursor:default; }
   .ws-stepper-val { min-width:24px;text-align:center;font-weight:800;color:var(--navy);padding:0 2px; }
   .ws-stepper input[type="number"] { width:46px;min-height:24px;padding:1px 3px;font-size:.8rem;text-align:center;border:1px solid var(--border);border-radius:5px; }
+  .ws-more-menu { position:relative;display:inline-block; }
+  .ws-more-menu > summary { list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:4px 10px;background:#fff;border:1px solid #93c5fd;border-radius:8px;font-size:.82rem;font-weight:700;color:var(--navy);user-select:none; }
+  .ws-more-menu > summary::-webkit-details-marker { display:none; }
+  .ws-more-menu[open] > summary { background:#eff6ff;border-color:var(--blue);color:var(--blue); }
+  .ws-more-panel { position:absolute;top:calc(100% + 4px);right:0;z-index:60;min-width:290px;max-width:440px;padding:10px;background:#fff;border:1px solid #93c5fd;border-radius:10px;box-shadow:0 10px 26px rgba(15,23,42,.18);display:flex;flex-direction:column;gap:8px; }
+  .ws-more-row { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
+  .ws-group-frame { position:absolute;border:2px dashed #0284c7;background:rgba(14,165,233,.04);border-radius:8px;pointer-events:none;z-index:4;box-sizing:border-box; }
+  .ws-frame-tag { position:absolute;top:-22px;left:0;background:#0284c7;color:#fff;font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;white-space:nowrap;cursor:move;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.2);user-select:none; }
+  .ws-frame-handle { position:absolute;background:#0284c7;border:2px solid #fff;border-radius:4px;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,.25);touch-action:none; }
+  .ws-frame-handle-e { right:-6px;top:50%;transform:translateY(-50%);width:10px;height:22px;cursor:ew-resize; }
+  .ws-frame-handle-s { bottom:-6px;left:50%;transform:translateX(-50%);width:22px;height:10px;cursor:ns-resize; }
+  .ws-frame-handle-se { right:-6px;bottom:-6px;width:13px;height:13px;cursor:nwse-resize; }
   .ws-align-group { display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;padding-left:6px;border-left:1px solid #bfdbfe; }
   .ws-shortcut-hint { font-size:.76rem;color:var(--muted);width:100%;margin-top:2px; }
   .ws-pulse { animation:wsPulse 1s ease; }
@@ -668,7 +680,7 @@
       <button type="button" class="btn btn-light btn-sm" id="answerKeyPreviewBtn" style="display:none;" onclick="showAnswerKeyPreview()">정답지 원본 확인</button>
       <label style="font-size:.95rem;align-self:center;"><input type="checkbox" id="showCompletedAnswers" checked onchange="renderEditorQuestions()" /> 완료한 정답도 보기</label>
       <label style="font-size:.95rem;align-self:center;">유형별 보기 <select id="recognitionFilter" onchange="setRecognitionFilter(this.value)"><option value="">전체 유형</option><option value="choice">선택형</option><option value="judgment">OX·참거짓</option><option value="matching">연결·짝짓기</option><option value="cloze">빈칸 완성</option><option value="summary">요약·표 완성</option><option value="ordering">순서·배열</option><option value="vocabulary">어휘</option><option value="reading">독해</option><option value="phonics">파닉스</option><option value="writing">문장 쓰기</option><option value="subquestions">여러 꼬리문제</option><option value="activity">활동형</option><option value="short_answer">단답</option></select></label>
-      <button type="button" class="btn btn-light btn-sm" id="renumberSeqBtn" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
+      <button type="button" class="btn btn-light btn-sm" id="renumberSeqBtn" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번부터 순서대로 다시 매깁니다">🔢 문항번호 재설정</button>
     </div>
     <details id="importNotes" style="display:none;margin:8px 0;color:var(--muted);"></details>
     <div id="editorNotice" role="alert" style="display:none;padding:10px;color:#92400e;background:#fffbeb;border-radius:8px;margin:8px 0;"></div>
@@ -6055,6 +6067,8 @@ function renderEditorQuestions() {
   const list = document.getElementById("questionsEditorList");
   list.innerHTML = "";
   updateReviewSummary();
+  const renumberHeaderBtn = typeof document !== "undefined" ? document.getElementById("renumberSeqBtn") : null;
+  if (renumberHeaderBtn?.style) renumberHeaderBtn.style.display = editorView === "worksheet" ? "none" : "";
   if(editorView==="worksheet"){renderWorksheetEditor(list);return;}
   if(editorView==="answers"){renderCompactAnswerTable(list);return;}
   currentExam.questions.forEach((q, idx) => {
@@ -7256,6 +7270,7 @@ function wsSelectSlot(qIdx, kind = "slot", slotIdx = 0, extra = {}) {
   const quick = document.getElementById("wsAnswerQuickActions");
   if (quick && worksheetSubMode === "answer") quick.innerHTML = wsAnswerQuickActionsHtml();
   wsSyncMultiSelectionDom();
+  if (!extra.skipFrameRefresh && worksheetSubMode === "layout") wsRefreshGroupFrameDom();
 }
 
 function wsDeleteSelectedQuestion(qIdx) {
@@ -7631,17 +7646,24 @@ function wsLayoutBarHtml() {
   if (!q) {
     const overlapCount = wsFindOverlappingSlots(currentExam.questions, 1).size;
     return `<span>원하는 답칸이나 점을 클릭·드래그해 위치·크기를 조정하세요.</span>
-      <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 자동 맞춤선</label>
-      <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
-      <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
-      ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
+      ${overlapCount ? `<button type="button" class="btn btn-red btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소 (${overlapCount})</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet('picture2')">＋ 2단 그림선잇기</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>
-      <div class="ws-shortcut-hint">단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
+      <details class="ws-more-menu">
+        <summary>⋯ 더보기</summary>
+        <div class="ws-more-panel">
+          <div class="ws-more-row">
+            <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 자동 맞춤선</label>
+            <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
+          </div>
+          <div class="ws-more-row">
+            ${!overlapCount ? `<button type="button" class="btn btn-light btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소</button>` : ""}
+            <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
+            ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
+            <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>
+          </div>
+          <div class="ws-shortcut-hint">단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>
+        </div>
+      </details>`;
   }
   const sIdx = selectedWsSlot.slotIdx ?? 0;
   const slot = selectedWsSlot.kind === "slot" ? q.overlay?.slots?.[sIdx] : null;
@@ -7657,6 +7679,7 @@ function wsLayoutBarHtml() {
     ? `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;"><input type="checkbox" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked);renderEditorQuestions()" style="width:18px;height:18px;" /> 복수정답</label>`
     : "";
   let choiceMatrixHtml = "";
+  let moreSpecificHtml = "";
   if (q.type === "choice" && slot?.kind === "choice") {
     const g = wsInferChoiceGrid(q);
     const cnt = (q.choices || []).length || 5;
@@ -7674,12 +7697,12 @@ function wsLayoutBarHtml() {
           <label>가로 <input type="number" min="1.5" max="45" step="0.5" value="${boxW}" onchange="wsApplyChoiceGridLayout(${idx},{w:this.value,sizeOnly:true,keepCount:true})" /></label>
           <label>세로 <input type="number" min="1.5" max="45" step="0.5" value="${boxH}" onchange="wsApplyChoiceGridLayout(${idx},{h:this.value,sizeOnly:true,keepCount:true})" /></label>
         </span>
-        <span class="ws-align-group" title="크기는 고정하고 박스 간 간격만 조절">
-          <strong>간격</strong>
-          <label>가로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapX}" onchange="wsApplyChoiceGridLayout(${idx},{gapX:this.value,keepCount:true})" /></label>
-          <label>세로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" /></label>
-        </span>
       </span>`;
+      moreSpecificHtml = `<div class="ws-more-row" title="파란 점선틀 테두리 드래그로도 가로·세로 간격을 조절할 수 있습니다">
+        <strong>간격</strong>
+        <label>가로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapX}" onchange="wsApplyChoiceGridLayout(${idx},{gapX:this.value,keepCount:true})" style="width:54px;min-height:28px;padding:2px 5px;" /></label>
+        <label>세로간격 <input type="number" min="${wsNoOverlapEnabled ? 0.5 : 0}" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" style="width:54px;min-height:28px;padding:2px 5px;" /></label>
+      </div>`;
     }
   } else if (matchGrp) {
     const firstM = matchGrp.questions[0];
@@ -7708,7 +7731,8 @@ function wsLayoutBarHtml() {
       </span>
       ${stageDotsSteppers}
       ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ${hasSplit ? "checked" : ""} onchange="wsToggleMatchingSplitDots(${idx},this.checked)" style="width:15px;height:15px;" /> 입·출 분리</label>` : ""}
-      <span class="ws-align-group">
+    </span>`;
+    moreSpecificHtml = `<div class="ws-more-row">
         <span class="ws-stepper" title="열 사이 가로 간격(%) 일괄 조절">가로간격
           <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingColGap(${idx},${Math.max(2, r1(colGap - 2))})" aria-label="가로 간격 좁히기">−</button>
           <input type="number" min="2" max="45" step="0.5" value="${colGap}" onchange="wsSetMatchingColGap(${idx},this.value)" />
@@ -7724,13 +7748,14 @@ function wsLayoutBarHtml() {
           <input type="number" min="2" max="45" step="0.5" value="${splitGap}" onchange="wsSetMatchingSplitGap(${idx},this.value)" />
           <button type="button" class="ws-stepper-btn" onclick="wsSetMatchingSplitGap(${idx},${Math.min(45, r1(splitGap + 2))})" aria-label="입출 폭 넓히기">＋</button>
         </span>` : ""}
-      </span>
-      <label style="display:inline-flex;align-items:center;gap:3px;" title="체크 시 같은 열의 점들이 함께 이동 · 해제 시 점 개별 이동"><input type="checkbox" ${wsMatchingColumnLock ? "checked" : ""} onchange="wsMatchingColumnLock=this.checked;wsLayoutBarHtml()" style="width:15px;height:15px;" /> 열 묶음 이동</label>
-      <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsAlignMatchingRows(${idx})" title="1·2단 점들의 세로 높이를 시작점 행 높이에 맞춤">≡ 행 높이 통일</button>
-      <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'horizontal')">↔ 가로정렬</button>
-      <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'vertical')">↕ 세로정렬</button>
-      ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;" title="1단·2단 등 단계별 정답을 각각 부분 채점"><input type="checkbox" ${firstM.partial_credit ? "checked" : ""} onchange="wsSetMatchingPartialCredit(${idx},this.checked)" style="width:15px;height:15px;" /> 단계별 부분점수</label>` : ""}
-    </span>`;
+      </div>
+      <div class="ws-more-row">
+        <label style="display:inline-flex;align-items:center;gap:3px;" title="체크 시 같은 열의 점들이 함께 이동 · 해제 시 점 개별 이동"><input type="checkbox" ${wsMatchingColumnLock ? "checked" : ""} onchange="wsMatchingColumnLock=this.checked;wsLayoutBarHtml()" style="width:15px;height:15px;" /> 열 묶음 이동</label>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsAlignMatchingRows(${idx})" title="1·2단 점들의 세로 높이를 시작점 행 높이에 맞춤">≡ 행 높이 통일</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'horizontal')">↔ 가로정렬</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'vertical')">↕ 세로정렬</button>
+        ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;" title="1단·2단 등 단계별 정답을 각각 부분 채점"><input type="checkbox" ${firstM.partial_credit ? "checked" : ""} onchange="wsSetMatchingPartialCredit(${idx},this.checked)" style="width:15px;height:15px;" /> 단계별 부분점수</label>` : ""}
+      </div>`;
   }
   const multiAlignHtml = wsMultiSelected.length >= 2
     ? `<span class="ws-align-group">
@@ -7751,23 +7776,31 @@ function wsLayoutBarHtml() {
     ${choiceMatrixHtml}
     ${canAddBlank ? `<button type="button" class="btn btn-light btn-sm" onclick="wsAddBlankToSelected()">＋ 답칸 추가</button>` : ""}
     ${canDelSlot ? `<button type="button" class="btn btn-light btn-sm" onclick="wsDeleteSelectedSlot()">🗑 이 칸 삭제</button>` : ""}
-    <span class="ws-align-group">
-      <label style="display:inline-flex;align-items:center;gap:4px;" title="드래그할 때 다른 칸과 줄을 자동 맞춤"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 맞춤</label>
-      <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
-      <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(${activePage})">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(${activePage})">📐 자동 정렬</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsCopySelected()">📋 복사</button>
-      ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
-    </span>
+    ${overlapCount ? `<button type="button" class="btn btn-red btn-sm" onclick="wsResolveCurrentPageOverlaps(${activePage})">🛡 겹침 해소 (${overlapCount})</button>` : ""}
     ${multiAlignHtml}
-    <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
     <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 세부 설정</button>
     <button type="button" class="btn btn-red btn-sm" onclick="wsDeleteSelectedQuestion(${idx})">🗑 문항 삭제</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
-    <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
-    <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet('picture2')">＋ 2단 그림선잇기</button>
-    <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 재검출</button>
-    <div class="ws-shortcut-hint">${wsStatusNote ? `<strong style="color:var(--blue);margin-right:8px;">${escapeHtml(wsStatusNote)}</strong>` : ""}단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
+    ${matchGrp ? `<button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button><button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet('picture2')">＋ 2단 그림선잇기</button>` : ""}
+    <details class="ws-more-menu">
+      <summary>⋯ 더보기</summary>
+      <div class="ws-more-panel">
+        ${moreSpecificHtml}
+        <div class="ws-more-row">
+          <label style="display:inline-flex;align-items:center;gap:4px;" title="드래그할 때 다른 칸과 줄을 자동 맞춤"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 맞춤</label>
+          <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
+        </div>
+        <div class="ws-more-row">
+          ${!overlapCount ? `<button type="button" class="btn btn-light btn-sm" onclick="wsResolveCurrentPageOverlaps(${activePage})">🛡 겹침 해소</button>` : ""}
+          <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(${activePage})">📐 자동 정렬</button>
+          <button type="button" class="btn btn-light btn-sm" onclick="wsCopySelected()">📋 복사</button>
+          ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
+          <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 재검출</button>
+        </div>
+        <div class="ws-shortcut-hint">단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>
+      </div>
+    </details>
+    ${wsStatusNote ? `<span style="font-size:.8rem;font-weight:700;color:var(--blue);">${escapeHtml(wsStatusNote)}</span>` : ""}`;
 }
 
 function renderWorksheetEditor(list) {
@@ -7796,7 +7829,7 @@ function renderWorksheetEditor(list) {
         <strong id="wsZoomLabel" style="font-size:.88rem;min-width:44px;text-align:center;">${worksheetZoom}%</strong>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom+15)">＋</button>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(100)">맞춤</button>
-        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번, 2번, 3번 순서대로 다시 매깁니다">🔢 1번부터 다시 매기기</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="renumberQuestionsSequential(1)" title="문항 번호가 꼬였을 때 1번부터 순서대로 다시 매깁니다">🔢 문항번호 재설정</button>
         ${worksheetSubMode === "answer" ? `<span id="wsAnswerQuickActions" style="display:inline-flex;gap:6px;flex-wrap:wrap;">${wsAnswerQuickActionsHtml()}</span>` : ""}
       </div>
     </div>
@@ -7948,6 +7981,10 @@ function renderWorksheetEditor(list) {
         }
       }
     });
+
+    if (worksheetSubMode === "layout" && selectedWsSlot) {
+      layerHtml += wsGroupFrameHtml(wsComputeGroupFrame(selectedWsSlot.qIdx, pageNum));
+    }
 
     stage.innerHTML = `<div class="ws-page-wrap" data-ws-page="${pageNum}">
       <img class="ws-page-img" src="${escapeHtml(imgUrl)}" alt="시험지 ${pageNum}쪽" draggable="false" />
@@ -8238,6 +8275,224 @@ function wsTeacherClearGroup(groupIdx) {
   renderEditorQuestions();
 }
 
+function wsComputeGroupFrame(qIdx, pageNum = 1) {
+  if (!currentExam || worksheetSubMode !== "layout" || !Number.isInteger(qIdx)) return null;
+  const q = currentExam.questions?.[qIdx];
+  if (!q) return null;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  if (q.type === "matching") {
+    const grp = wsFindMatchingGroupByQIdx(qIdx);
+    if (!grp || (grp.page || 1) !== pageNum) return null;
+    const pts = [];
+    grp.questions.forEach((m) => {
+      const s = m.overlay?.matching?.source;
+      if (s && Number.isFinite(s.x) && Number.isFinite(s.y)) pts.push({ x: s.x, y: s.y });
+    });
+    (grp.questions[0]?.overlay?.matching?.targets || []).forEach((arr) => {
+      (arr || []).forEach((pt) => {
+        if (!pt) return;
+        if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) pts.push({ x: pt.x, y: pt.y });
+        if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) pts.push({ x: pt.outX, y: pt.outY });
+      });
+    });
+    if (pts.length < 2) return null;
+    const minX = Math.min(...pts.map((p) => p.x));
+    const maxX = Math.max(...pts.map((p) => p.x));
+    const minY = Math.min(...pts.map((p) => p.y));
+    const maxY = Math.max(...pts.map((p) => p.y));
+    const padX = 1.6;
+    const padY = 1.8;
+    const x = round2(Math.max(0.2, minX - padX));
+    const y = round2(Math.max(0.2, minY - padY));
+    const r = round2(Math.min(99.8, maxX + padX));
+    const b = round2(Math.min(99.8, maxY + padY));
+    const qNums = grp.questions.map((m) => m.source_label || m.num).join("·");
+    return {
+      kind: "matching",
+      qIdx: grp.qIndices[0],
+      pageNum,
+      x,
+      y,
+      w: round2(r - x),
+      h: round2(b - y),
+      minX,
+      maxX,
+      minY,
+      maxY,
+      label: `${qNums}번 선잇기 · 간격`,
+    };
+  }
+  const slots = (q.overlay?.slots || []).filter((s) => (s.page || 1) === pageNum);
+  if (slots.length < 2) return null;
+  const minX = Math.min(...slots.map((s) => s.x));
+  const minY = Math.min(...slots.map((s) => s.y));
+  const maxR = Math.max(...slots.map((s) => s.x + s.w));
+  const maxB = Math.max(...slots.map((s) => s.y + s.h));
+  const pad = 0.7;
+  const x = round2(Math.max(0.2, minX - pad));
+  const y = round2(Math.max(0.2, minY - pad));
+  const r = round2(Math.min(99.8, maxR + pad));
+  const b = round2(Math.min(99.8, maxB + pad));
+  const frameKind = wsIsChoiceGroupLocked(q) ? "choice" : "multi";
+  return {
+    kind: frameKind,
+    qIdx,
+    pageNum,
+    x,
+    y,
+    w: round2(r - x),
+    h: round2(b - y),
+    label: `${q.source_label || q.num}번 ${frameKind === "choice" ? "객관식" : "답칸"} · 간격`,
+  };
+}
+
+function wsGroupFrameHtml(frame) {
+  if (!frame) return "";
+  return `<div id="ws-group-frame-${frame.pageNum}" class="ws-group-frame" data-frame-kind="${frame.kind}" style="left:${frame.x}%;top:${frame.y}%;width:${frame.w}%;height:${frame.h}%;">
+    <span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum})">⤢ ${escapeHtml(frame.label)}</span>
+    <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum})"></span>
+    <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum})"></span>
+    <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum})"></span>
+  </div>`;
+}
+
+function wsSyncGroupFrameDom(pageNum) {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById(`ws-group-frame-${pageNum}`);
+  if (!el) return;
+  const frame = selectedWsSlot ? wsComputeGroupFrame(selectedWsSlot.qIdx, pageNum) : null;
+  if (!frame) {
+    if (typeof el.remove === "function") el.remove();
+    else el.parentNode?.removeChild?.(el);
+    return;
+  }
+  el.style.left = `${frame.x}%`;
+  el.style.top = `${frame.y}%`;
+  el.style.width = `${frame.w}%`;
+  el.style.height = `${frame.h}%`;
+}
+
+function wsRefreshGroupFrameDom() {
+  if (typeof document === "undefined") return;
+  const pageCount = Math.max(1, currentExam?.page_images?.length || 1);
+  for (let p = 1; p <= pageCount; p++) {
+    const oldEl = document.getElementById(`ws-group-frame-${p}`);
+    if (oldEl) {
+      if (typeof oldEl.remove === "function") oldEl.remove();
+      else oldEl.parentNode?.removeChild?.(oldEl);
+    }
+    if (worksheetSubMode !== "layout" || !selectedWsSlot) continue;
+    const frame = wsComputeGroupFrame(selectedWsSlot.qIdx, p);
+    if (!frame) continue;
+    const layer = document.querySelector?.(`.ws-overlay-layer[data-ws-page="${p}"]`);
+    if (!layer || typeof document.createElement !== "function") continue;
+    const node = document.createElement("div");
+    node.id = `ws-group-frame-${frame.pageNum}`;
+    node.className = "ws-group-frame";
+    if (node.dataset) node.dataset.frameKind = frame.kind;
+    node.style.cssText = `left:${frame.x}%;top:${frame.y}%;width:${frame.w}%;height:${frame.h}%;`;
+    node.innerHTML = `<span class="ws-frame-tag" title="드래그하여 전체 이동" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','move',${frame.pageNum})">⤢ ${escapeHtml(frame.label)}</span>
+      <span class="ws-frame-handle ws-frame-handle-e" title="좌우로 드래그해 가로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','e',${frame.pageNum})"></span>
+      <span class="ws-frame-handle ws-frame-handle-s" title="위아래로 드래그해 세로 간격 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','s',${frame.pageNum})"></span>
+      <span class="ws-frame-handle ws-frame-handle-se" title="대각선으로 드래그해 가로·세로 간격 동시 조절" onpointerdown="wsFramePointerDown(event,${frame.qIdx},'${frame.kind}','se',${frame.pageNum})"></span>`;
+    layer.appendChild(node);
+  }
+}
+
+function wsFramePointerDown(event, qIdx, frameKind, mode, pageNum) {
+  if (event.button > 0) return;
+  event.stopPropagation?.();
+  event.preventDefault?.();
+  const q = currentExam?.questions?.[qIdx];
+  if (!q) return;
+  const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  if (selectedWsSlot?.qIdx !== qIdx) {
+    wsSelectSlot(qIdx, frameKind === "matching" ? "source" : "slot", 0, { skipFrameRefresh: true });
+  }
+  if (frameKind === "matching") {
+    const grp = wsFindMatchingGroupByQIdx(qIdx);
+    if (!grp) return;
+    const origSources = grp.questions.map((m, r) => ({
+      qIdx: grp.qIndices[r],
+      x: m.overlay?.matching?.source?.x,
+      y: m.overlay?.matching?.source?.y,
+    })).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    const origTargets = [];
+    (grp.questions[0]?.overlay?.matching?.targets || []).forEach((arr, st) => {
+      (arr || []).forEach((pt, ti) => {
+        if (!pt) return;
+        origTargets.push({
+          st,
+          ti,
+          x: pt.x,
+          y: pt.y,
+          outX: Number.isFinite(pt.outX) ? pt.outX : null,
+          outY: Number.isFinite(pt.outY) ? pt.outY : null,
+        });
+      });
+    });
+    const xs = [...origSources.map((p) => p.x), ...origTargets.flatMap((p) => p.outX !== null ? [p.x, p.outX] : [p.x])];
+    const ys = [...origSources.map((p) => p.y), ...origTargets.flatMap((p) => p.outY !== null ? [p.y, p.outY] : [p.y])];
+    if (!xs.length || !ys.length) return;
+    wsEditDrag = {
+      kind: "frame",
+      frameKind,
+      mode,
+      qIdx: grp.qIndices[0],
+      pageNum,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      rect,
+      matchGroupQIndices: grp.qIndices.slice(),
+      origSources,
+      origTargets,
+      origMinX: Math.min(...xs),
+      origMaxX: Math.max(...xs),
+      origMinY: Math.min(...ys),
+      origMaxY: Math.max(...ys),
+    };
+    return;
+  }
+
+  const origSlots = (q.overlay?.slots || []).map((s) => ({ ...s }));
+  if (origSlots.length < 2) return;
+  const origGrid = frameKind === "choice" ? { ...wsInferChoiceGrid(q) } : null;
+  const boxW = origSlots[0].w;
+  const boxH = origSlots[0].h;
+  const origMinX = Math.min(...origSlots.map((s) => s.x));
+  const origMaxR = Math.max(...origSlots.map((s) => s.x + s.w));
+  const origMinY = Math.min(...origSlots.map((s) => s.y));
+  const origMaxB = Math.max(...origSlots.map((s) => s.y + s.h));
+  const origXSpan = Math.max(...origSlots.map((s) => s.x)) - origMinX;
+  const origYSpan = Math.max(...origSlots.map((s) => s.y)) - origMinY;
+  wsEditDrag = {
+    kind: "frame",
+    frameKind,
+    mode,
+    qIdx,
+    pageNum,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    rect,
+    origSlots,
+    origGrid,
+    boxW,
+    boxH,
+    origMinX,
+    origMaxR,
+    origMinY,
+    origMaxB,
+    origXSpan,
+    origYSpan,
+    lastValidDx: 0,
+    lastValidDy: 0,
+  };
+}
+
 function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
   if (event.button > 0) return;
   event.stopPropagation?.();
@@ -8354,6 +8609,253 @@ function wsApplyLayoutDragMove(event) {
 
   const q = currentExam?.questions[d.qIdx];
   if (!q) return;
+  if (d.kind === "frame") {
+    if (d.frameKind === "matching") {
+      const leadIdx = d.matchGroupQIndices?.[0] ?? d.qIdx;
+      const leadQ = currentExam.questions?.[leadIdx];
+      const targets = leadQ?.overlay?.matching?.targets || [];
+      if (d.mode === "move") {
+        let mDx = dxPct;
+        let mDy = dyPct;
+        if (event.shiftKey) {
+          if (Math.abs(dxPx) >= Math.abs(dyPx)) { mDy = 0; }
+          else { mDx = 0; }
+        }
+        const cDx = round2(Math.max(1 - d.origMinX, Math.min(99 - d.origMaxX, mDx)));
+        const cDy = round2(Math.max(1 - d.origMinY, Math.min(99 - d.origMaxY, mDy)));
+        d.origSources.forEach((sp) => {
+          const sq = currentExam.questions?.[sp.qIdx];
+          const nx = round2(sp.x + cDx);
+          const ny = round2(sp.y + cDy);
+          if (sq?.overlay?.matching?.source) { sq.overlay.matching.source.x = nx; sq.overlay.matching.source.y = ny; }
+          const el = document.getElementById(`ws-dot-${sp.qIdx}-source-0-0`);
+          if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
+        });
+        d.origTargets.forEach((tp) => {
+          const pt = targets[tp.st]?.[tp.ti];
+          if (!pt) return;
+          pt.x = round2(tp.x + cDx);
+          pt.y = round2(tp.y + cDy);
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${tp.st}-${tp.ti}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          if (tp.outX !== null && tp.outY !== null) {
+            pt.outX = round2(tp.outX + cDx);
+            pt.outY = round2(tp.outY + cDy);
+            const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${tp.st}-${tp.ti}`);
+            if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+          }
+        });
+      } else {
+        const spanX = d.origMaxX - d.origMinX;
+        const spanY = d.origMaxY - d.origMinY;
+        let scaleX = 1;
+        let scaleY = 1;
+        if ((d.mode === "e" || d.mode === "se") && spanX >= 0.5) {
+          const targetSpanX = Math.max(4, Math.min(99 - d.origMinX, spanX + dxPct));
+          scaleX = targetSpanX / spanX;
+        }
+        if ((d.mode === "s" || d.mode === "se") && spanY >= 0.5) {
+          const targetSpanY = Math.max(4, Math.min(99 - d.origMinY, spanY + dyPct));
+          scaleY = targetSpanY / spanY;
+        }
+        const mapX = (vx) => round2(Math.max(1, Math.min(99, d.origMinX + (vx - d.origMinX) * scaleX)));
+        const mapY = (vy) => round2(Math.max(1, Math.min(99, d.origMinY + (vy - d.origMinY) * scaleY)));
+        d.origSources.forEach((sp) => {
+          const sq = currentExam.questions?.[sp.qIdx];
+          const nx = mapX(sp.x);
+          const ny = mapY(sp.y);
+          if (sq?.overlay?.matching?.source) { sq.overlay.matching.source.x = nx; sq.overlay.matching.source.y = ny; }
+          const el = document.getElementById(`ws-dot-${sp.qIdx}-source-0-0`);
+          if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
+        });
+        d.origTargets.forEach((tp) => {
+          const pt = targets[tp.st]?.[tp.ti];
+          if (!pt) return;
+          pt.x = mapX(tp.x);
+          pt.y = mapY(tp.y);
+          const elIn = document.getElementById(`ws-dot-${leadIdx}-target-${tp.st}-${tp.ti}`);
+          if (elIn) { elIn.style.left = `${pt.x}%`; elIn.style.top = `${pt.y}%`; }
+          if (tp.outX !== null && tp.outY !== null) {
+            pt.outX = mapX(tp.outX);
+            pt.outY = mapY(tp.outY);
+            const elOut = document.getElementById(`ws-dot-${leadIdx}-out-${tp.st}-${tp.ti}`);
+            if (elOut) { elOut.style.left = `${pt.outX}%`; elOut.style.top = `${pt.outY}%`; }
+          }
+        });
+      }
+      syncWsTeacherMatchingSvg(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
+      return;
+    }
+
+    const slots = q.overlay?.slots || [];
+    if (!slots.length) return;
+    if (d.mode === "move") {
+      const groupW = d.origMaxR - d.origMinX;
+      const groupH = d.origMaxB - d.origMinY;
+      let gx = round2(Math.max(0, Math.min(100 - groupW, d.origMinX + dxPct)));
+      let gy = round2(Math.max(0, Math.min(100 - groupH, d.origMinY + dyPct)));
+      let guides = axisGuides;
+      if (wsSnapEnabled) {
+        const snap = wsComputeSmartSnap(d.pageNum, { x: gx, y: gy, w: groupW, h: groupH }, d.qIdx, null, lockAxisX, lockAxisY);
+        if (!lockAxisX) gx = snap.x;
+        if (!lockAxisY) gy = snap.y;
+        guides = [...axisGuides, ...snap.guides];
+      }
+      let cDx = round2(gx - d.origMinX);
+      let cDy = round2(gy - d.origMinY);
+      if (wsNoOverlapEnabled) {
+        const res = wsResolveMoveNoOverlap(d.origSlots, cDx, cDy, wsOtherPageSlots(d.pageNum, d.qIdx), d.lastValidDx ?? 0, d.lastValidDy ?? 0, lockAxisX, lockAxisY);
+        cDx = res.dx; cDy = res.dy;
+        d.lastValidDx = cDx; d.lastValidDy = cDy;
+      }
+      slots.forEach((slotItem, si) => {
+        const os = d.origSlots[si];
+        if (!os) return;
+        slotItem.x = round2(os.x + cDx);
+        slotItem.y = round2(os.y + cDy);
+        const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
+        if (el) { el.style.left = `${slotItem.x}%`; el.style.top = `${slotItem.y}%`; }
+      });
+      wsRenderGuides(d.pageNum, guides);
+      wsSyncOverlapDom(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
+      return;
+    }
+
+    const others = wsNoOverlapEnabled ? wsOtherPageSlots(d.pageNum, d.qIdx) : [];
+    const minGap = wsNoOverlapEnabled ? WS_MIN_SLOT_GAP : 0;
+    if (d.frameKind === "choice" && d.origGrid) {
+      const cols = Math.max(1, d.origGrid.cols || 1);
+      const usedCols = Math.min(cols, d.origSlots.length);
+      const usedRows = Math.ceil(d.origSlots.length / cols);
+      const origLeft = d.origMinX;
+      const origTop = d.origMinY;
+      const boxW = d.boxW;
+      const boxH = d.boxH;
+      let newGapX = d.origGrid.gapX ?? 1.2;
+      let newGapY = d.origGrid.gapY ?? 1.2;
+      const origSpanW = d.origMaxR - origLeft;
+      const origSpanH = d.origMaxB - origTop;
+      if ((d.mode === "e" || d.mode === "se") && usedCols > 1) {
+        const minW = usedCols * boxW + (usedCols - 1) * minGap;
+        const maxW = Math.max(minW, 99.5 - origLeft);
+        const targetW = Math.max(minW, Math.min(maxW, origSpanW + dxPct));
+        newGapX = round2(Math.max(minGap, Math.min(40, (targetW - usedCols * boxW) / (usedCols - 1))));
+      }
+      if ((d.mode === "s" || d.mode === "se") && usedRows > 1) {
+        const minH = usedRows * boxH + (usedRows - 1) * minGap;
+        const maxH = Math.max(minH, 99.5 - origTop);
+        const targetH = Math.max(minH, Math.min(maxH, origSpanH + dyPct));
+        newGapY = round2(Math.max(minGap, Math.min(40, (targetH - usedRows * boxH) / (usedRows - 1))));
+      }
+      const fitsChoice = (gx, gy) => {
+        for (let si = 0; si < d.origSlots.length; si++) {
+          const r = Math.floor(si / cols);
+          const c = si % cols;
+          const cx = round2(origLeft + c * (boxW + gx));
+          const cy = round2(origTop + r * (boxH + gy));
+          if (cx + boxW > 99.5 || cy + boxH > 99.5) return false;
+          if (others.some((o) => wsRectsOverlap({ x: cx, y: cy, w: boxW, h: boxH }, o, WS_MIN_SLOT_GAP))) return false;
+        }
+        return true;
+      };
+      if (wsNoOverlapEnabled && !fitsChoice(newGapX, newGapY)) {
+        const baseX = Math.max(minGap, d.origGrid.gapX ?? minGap);
+        const baseY = Math.max(minGap, d.origGrid.gapY ?? minGap);
+        if (fitsChoice(baseX, baseY)) {
+          let lo = 0, hi = 1;
+          for (let step = 0; step < 10; step++) {
+            const mid = (lo + hi) / 2;
+            const testX = round2(baseX + (newGapX - baseX) * mid);
+            const testY = round2(baseY + (newGapY - baseY) * mid);
+            if (fitsChoice(testX, testY)) lo = mid; else hi = mid;
+          }
+          newGapX = round2(baseX + (newGapX - baseX) * lo);
+          newGapY = round2(baseY + (newGapY - baseY) * lo);
+        }
+      }
+      slots.forEach((slotItem, si) => {
+        const r = Math.floor(si / cols);
+        const c = si % cols;
+        slotItem.x = round2(origLeft + c * (boxW + newGapX));
+        slotItem.y = round2(origTop + r * (boxH + newGapY));
+        slotItem.w = boxW;
+        slotItem.h = boxH;
+        const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
+        if (el) {
+          el.style.left = `${slotItem.x}%`;
+          el.style.top = `${slotItem.y}%`;
+        }
+      });
+      if (!q.overlay.choice_grid) q.overlay.choice_grid = { ...d.origGrid };
+      q.overlay.choice_grid.gapX = round2(newGapX);
+      q.overlay.choice_grid.gapY = round2(newGapY);
+      wsClearGuides(d.pageNum);
+      wsSyncOverlapDom(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
+      return;
+    }
+
+    const origLeft = d.origMinX;
+    const origTop = d.origMinY;
+    let scaleX = 1;
+    let scaleY = 1;
+    if ((d.mode === "e" || d.mode === "se") && d.origXSpan >= 0.2) {
+      scaleX = Math.max(0.1, (d.origXSpan + dxPct) / d.origXSpan);
+    }
+    if ((d.mode === "s" || d.mode === "se") && d.origYSpan >= 0.2) {
+      scaleY = Math.max(0.1, (d.origYSpan + dyPct) / d.origYSpan);
+    }
+    const buildMulti = (sx, sy) => d.origSlots.map((os) => ({
+      x: round2(origLeft + (os.x - origLeft) * sx),
+      y: round2(origTop + (os.y - origTop) * sy),
+      w: os.w,
+      h: os.h,
+    }));
+    const fitsMulti = (sx, sy) => {
+      const cands = buildMulti(sx, sy);
+      for (let i = 0; i < cands.length; i++) {
+        const ci = cands[i];
+        if (ci.x < 0 || ci.y < 0 || ci.x + ci.w > 99.5 || ci.y + ci.h > 99.5) return false;
+        if (wsNoOverlapEnabled) {
+          for (let j = i + 1; j < cands.length; j++) {
+            if (wsRectsOverlap(ci, cands[j], WS_MIN_SLOT_GAP)) return false;
+          }
+          if (others.some((o) => wsRectsOverlap(ci, o, WS_MIN_SLOT_GAP))) return false;
+        }
+      }
+      return true;
+    };
+    if (!fitsMulti(scaleX, scaleY)) {
+      const startValid = fitsMulti(1, 1);
+      if (startValid) {
+        let lo = 0, hi = 1;
+        for (let step = 0; step < 10; step++) {
+          const mid = (lo + hi) / 2;
+          if (fitsMulti(1 + (scaleX - 1) * mid, 1 + (scaleY - 1) * mid)) lo = mid; else hi = mid;
+        }
+        scaleX = 1 + (scaleX - 1) * lo;
+        scaleY = 1 + (scaleY - 1) * lo;
+      } else {
+        scaleX = Math.max(0.5, scaleX);
+        scaleY = Math.max(0.5, scaleY);
+      }
+    }
+    const mapped = buildMulti(scaleX, scaleY);
+    slots.forEach((slotItem, si) => {
+      const ms = mapped[si];
+      if (!ms) return;
+      slotItem.x = Math.max(0, Math.min(99.5 - ms.w, ms.x));
+      slotItem.y = Math.max(0, Math.min(99.5 - ms.h, ms.y));
+      const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
+      if (el) { el.style.left = `${slotItem.x}%`; el.style.top = `${slotItem.y}%`; }
+    });
+    wsClearGuides(d.pageNum);
+    wsSyncOverlapDom(d.pageNum);
+    wsSyncGroupFrameDom(d.pageNum);
+    return;
+  }
   if (d.kind === "slot") {
     const s = q.overlay?.slots?.[d.slotIdx];
     if (!s) return;
@@ -8397,6 +8899,7 @@ function wsApplyLayoutDragMove(event) {
       }
       wsClearGuides(d.pageNum);
       wsSyncOverlapDom(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
     } else if (wsIsChoiceGroupLocked(q) && d.origSlots?.length) {
       const slots = q.overlay.slots;
       const minX = Math.min(...d.origSlots.map((os) => os.x));
@@ -8431,6 +8934,7 @@ function wsApplyLayoutDragMove(event) {
       });
       wsRenderGuides(d.pageNum, guides);
       wsSyncOverlapDom(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
     } else {
       let nx = round2(Math.max(0, Math.min(100 - s.w, d.origX + dxPct)));
       let ny = round2(Math.max(0, Math.min(100 - s.h, d.origY + dyPct)));
@@ -8464,6 +8968,7 @@ function wsApplyLayoutDragMove(event) {
       if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
       wsRenderGuides(d.pageNum, guides);
       wsSyncOverlapDom(d.pageNum);
+      wsSyncGroupFrameDom(d.pageNum);
     }
   } else {
     let nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
@@ -8544,6 +9049,7 @@ function wsApplyLayoutDragMove(event) {
     }
     wsRenderGuides(d.pageNum, guides);
     syncWsTeacherMatchingSvg(d.pageNum);
+    wsSyncGroupFrameDom(d.pageNum);
   }
 }
 
@@ -8567,7 +9073,8 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
       const finished = wsEditDrag;
       wsEditDrag = null;
       wsClearGuides(finished.pageNum);
-      if (finished.kind === "slot") wsSyncOverlapDom(finished.pageNum);
+      if (finished.kind === "slot" || (finished.kind === "frame" && finished.frameKind !== "matching")) wsSyncOverlapDom(finished.pageNum);
+      if (worksheetSubMode === "layout") wsSyncGroupFrameDom(finished.pageNum);
       if (finished.clonedYet) {
         wsStatusNote = `${currentExam?.questions?.[finished.qIdx]?.num || ""}번 문항 복사 배치 완료`;
         renderEditorQuestions();
