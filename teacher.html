@@ -1378,7 +1378,7 @@ function extractPageOverlayFeatures(canvas, textItems, pageW, pageH) {
   };
 }
 
-function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDisplayPage, pageDimensions) {
+function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDisplayPage, pageDimensions, pageCrops = null) {
   const clamp = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100;
   const circledNum = (ch) => {
     if (!ch) return -1;
@@ -1391,11 +1391,30 @@ function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDis
     if (!rg || !rg.rect) return null;
     const dp = sourceToDisplayPage?.get(rg.page) || rg.page || 1;
     const dim = pageDimensions?.get(dp) || pageDimensions?.get(rg.page) || { w: 1000, h: 1400 };
-    const x0 = clamp((rg.rect.x / Math.max(1, dim.w)) * 100, 0, 98);
-    const y0 = clamp((rg.rect.y / Math.max(1, dim.h)) * 100, 0, 98);
-    const x1 = clamp(((rg.rect.x + rg.rect.width) / Math.max(1, dim.w)) * 100, x0 + 2, 100);
-    const y1 = clamp(((rg.rect.y + rg.rect.height) / Math.max(1, dim.h)) * 100, y0 + 2, 100);
+    const crop = pageCrops?.get(rg.page) || null;
+    const rx = rg.rect.x - (crop ? crop.x : 0);
+    const ry = rg.rect.y - (crop ? crop.y : 0);
+    const x0 = clamp((rx / Math.max(1, dim.w)) * 100, 0, 98);
+    const y0 = clamp((ry / Math.max(1, dim.h)) * 100, 0, 98);
+    const x1 = clamp(((rx + rg.rect.width) / Math.max(1, dim.w)) * 100, x0 + 2, 100);
+    const y1 = clamp(((ry + rg.rect.height) / Math.max(1, dim.h)) * 100, y0 + 2, 100);
     return { page: dp, x0, y0, x1, y1, role: rg.role || "question" };
+  };
+  const slotFromCellRect = (ar, kind, part) => {
+    const cw = Math.max(2, ar.x1 - ar.x0);
+    const ch = Math.max(2, ar.y1 - ar.y0);
+    const padX = Math.min(0.6, cw * 0.04);
+    const padY = Math.min(0.5, ch * 0.08);
+    return {
+      page: ar.page,
+      x: clamp(ar.x0 + padX, 0, 96),
+      y: clamp(ar.y0 + padY, 0, 96),
+      w: clamp(cw - padX * 2, 3.5, 94),
+      h: clamp(ch - padY * 2, 2.2, 24),
+      kind,
+      part,
+      option: -1,
+    };
   };
   const inBox = (pt, box, pad = 1.0) => {
     const cx = pt.w !== undefined ? (pt.x + pt.w / 2) : pt.x;
@@ -1555,6 +1574,8 @@ function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDis
     const notTopHeader = (pt) => (box.y0 < 12 ? true : pt.y >= 11.5);
     const slots = [];
 
+    const normAnswerRegs = (q._answer_regions || []).map(normRegion).filter(Boolean);
+
     if (q.type === "choice") {
       const count = Math.max(2, (q.choices || []).length || 5);
       const found = (feat?.circled || [])
@@ -1609,56 +1630,72 @@ function buildQuestionOverlays(questions, pageFeaturesByDisplayPage, sourceToDis
     } else if (q.type === "blanks") {
       const items = q.response_items?.length ? q.response_items : [{ label: "빈칸 1" }];
       const n = items.length;
-      const uCands = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
-      const pCands = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
-      const cellCands = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
-      let cands = uCands.length >= n ? uCands : dedupeSlots([...uCands, ...pCands, ...cellCands]).sort(readingSort);
-      for (let ri = 0; ri < n; ri++) {
-        const item = items[ri];
-        const kind = item.type === "ox" ? "ox" : item.choices?.length ? "select" : item.type === "sentence" ? "textarea" : "text";
-        const c = cands[ri];
-        if (c) {
-          slots.push({
-            page: box.page,
-            x: clamp(c.x, 0, 96),
-            y: clamp(c.y, 0, 96),
-            w: clamp(Math.max(kind === "ox" ? 8 : 7, c.w), 5, 90),
-            h: clamp(Math.max(kind === "textarea" ? 6 : 2.5, Math.min(3.3, c.h)), 2.4, 25),
-            kind, part: ri, option: -1,
-          });
-        } else {
-          const prev = slots[slots.length - 1];
-          const nx = prev ? clamp(prev.x + prev.w + 1.5, 2, 84) : clamp(box.x0 + 4, 2, 84);
-          const ny = prev ? (nx + 12 <= box.x1 ? prev.y : clamp(prev.y + prev.h + 1.2, 2, 95)) : clamp(box.y1 - 4.2, 2, 95);
-          slots.push({ page: box.page, x: nx, y: ny, w: 12, h: 3.1, kind, part: ri, option: -1 });
+      if (normAnswerRegs.length >= n) {
+        for (let ri = 0; ri < n; ri++) {
+          const item = items[ri];
+          const kind = item.type === "ox" ? "ox" : item.choices?.length ? "select" : item.type === "sentence" ? "textarea" : "text";
+          slots.push(slotFromCellRect(normAnswerRegs[ri], kind, ri));
+        }
+      } else {
+        const uCands = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
+        const pCands = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort(readingSort);
+        const cellCands = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).map((c) => ({ ...c, isCell: true })).sort(readingSort);
+        let cands = uCands.length >= n ? uCands : dedupeSlots([...uCands, ...pCands, ...cellCands]).sort(readingSort);
+        for (let ri = 0; ri < n; ri++) {
+          const item = items[ri];
+          const kind = item.type === "ox" ? "ox" : item.choices?.length ? "select" : item.type === "sentence" ? "textarea" : "text";
+          const c = cands[ri];
+          if (c) {
+            const sh = c.isCell
+              ? clamp(Math.min(12, Math.max(kind === "textarea" ? 6 : 2.5, c.h * 0.86)), 2.4, 25)
+              : clamp(Math.max(kind === "textarea" ? 6 : 2.5, Math.min(3.3, c.h)), 2.4, 25);
+            const sy = c.isCell ? clamp(c.y + Math.max(0, (c.h - sh) / 2), 0, 96) : clamp(c.y, 0, 96);
+            slots.push({
+              page: box.page,
+              x: clamp(c.x, 0, 96),
+              y: sy,
+              w: clamp(Math.max(kind === "ox" ? 8 : 7, c.w), 5, 90),
+              h: sh,
+              kind, part: ri, option: -1,
+            });
+          } else {
+            const prev = slots[slots.length - 1];
+            const nx = prev ? clamp(prev.x + prev.w + 1.5, 2, 84) : clamp(box.x0 + 4, 2, 84);
+            const ny = prev ? (nx + 12 <= box.x1 ? prev.y : clamp(prev.y + prev.h + 1.2, 2, 95)) : clamp(box.y1 - 4.2, 2, 95);
+            slots.push({ page: box.page, x: nx, y: ny, w: 12, h: 3.1, kind, part: ri, option: -1 });
+          }
         }
       }
     } else {
       const kind = q.type === "sentence" ? "textarea" : "text";
-      const wg = (feat?.writingGroups || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
-      const cell = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
-      const ul = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
-      const pr = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
-      const best = wg || cell || ul || pr;
-      if (best) {
-        const useTextarea = kind === "textarea" || (Boolean(wg) && best.h >= 5.0);
-        slots.push({
-          page: box.page,
-          x: clamp(best.x, 0, 96),
-          y: clamp(best.y - 0.2, 0, 96),
-          w: clamp(Math.max(10, best.w), 6, 94),
-          h: clamp(Math.max(useTextarea ? 6.5 : 3.0, best.h), 2.8, 30),
-          kind: useTextarea ? "textarea" : "text", part: 0, option: -1,
-        });
+      if (normAnswerRegs.length >= 1) {
+        slots.push(slotFromCellRect(normAnswerRegs[0], kind, 0));
       } else {
-        const w = clamp(Math.min(36, Math.max(16, (box.x1 - box.x0) * 0.65)), 12, 60);
-        const h = kind === "textarea" ? 7.5 : 3.6;
-        slots.push({
-          page: box.page,
-          x: clamp(box.x0 + Math.max(2, (box.x1 - box.x0 - w) * 0.5), 2, 92),
-          y: clamp(box.y1 - h - 1.2, 2, 94),
-          w, h, kind, part: 0, option: -1,
-        });
+        const wg = (feat?.writingGroups || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
+        const cell = (feat?.cells || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => (b.w * b.h) - (a.w * a.h))[0];
+        const ul = (feat?.underlines || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
+        const pr = (feat?.parens || []).filter((c) => inAnyReg(c) && notTopHeader(c)).sort((a, b) => b.w - a.w)[0];
+        const best = wg || cell || ul || pr;
+        if (best) {
+          const useTextarea = kind === "textarea" || (Boolean(wg) && best.h >= 5.0);
+          slots.push({
+            page: box.page,
+            x: clamp(best.x, 0, 96),
+            y: clamp(best.y - 0.2, 0, 96),
+            w: clamp(Math.max(10, best.w), 6, 94),
+            h: clamp(Math.max(useTextarea ? 6.5 : 3.0, best.h), 2.8, 30),
+            kind: useTextarea ? "textarea" : "text", part: 0, option: -1,
+          });
+        } else {
+          const w = clamp(Math.min(36, Math.max(16, (box.x1 - box.x0) * 0.65)), 12, 60);
+          const h = kind === "textarea" ? 7.5 : 3.6;
+          slots.push({
+            page: box.page,
+            x: clamp(box.x0 + Math.max(2, (box.x1 - box.x0 - w) * 0.5), 2, 92),
+            y: clamp(box.y1 - h - 1.2, 2, 94),
+            w, h, kind, part: 0, option: -1,
+          });
+        }
       }
     }
 
@@ -1930,7 +1967,11 @@ function prepareQuestion(q, infer = false) {
 function prepareParsedExam(parsed) {
   parsed.questions.forEach((q)=>prepareQuestion(q,false));
   (parsed.variants || []).forEach((v)=>v.questions.forEach((q)=>prepareQuestion(q,false)));
-  for(const q of [...parsed.questions,...(parsed.variants || []).flatMap((v)=>v.questions)])if(!q.recognition){q.recognition=worksheetTaskProfile(q);if(q.recognition.review_reason)q.recognition_review_reason=q.recognition.review_reason;}
+  for(const q of [...parsed.questions,...(parsed.variants || []).flatMap((v)=>v.questions)]){
+    if(!q.recognition){q.recognition=worksheetTaskProfile(q);if(q.recognition.review_reason)q.recognition_review_reason=q.recognition.review_reason;}
+    delete q._table_cell_meta;
+    delete q._answer_regions;
+  }
   return parsed;
 }
 
@@ -2326,7 +2367,7 @@ function hwpxUnderlinedCharPrs(header) {
   return underlined;
 }
 
-function hwpxSectionBlocks(doc, imgMap, numbering = () => "", underlinedCharPrs = null) {
+function hwpxSectionBlocks(doc, imgMap, numbering = () => "", underlinedCharPrs = null, skipNodes = null) {
   const blocks = [];
   const ignored = new Set(["header", "footer", "footNote", "endNote", "linesegarray"]);
   let text = "";
@@ -2357,6 +2398,7 @@ function hwpxSectionBlocks(doc, imgMap, numbering = () => "", underlinedCharPrs 
       return;
     }
     if (node.nodeType !== 1 && node.nodeType !== 9) return;
+    if (skipNodes && skipNodes.has(node)) return;
     const tag = node.localName;
     if (ignored.has(tag)) return;
     if (tag === "p") { flush(); text += numbering(node); }
@@ -2437,64 +2479,436 @@ function detectFrequencyGraph(docs, blocks) {
   return { labels: [...new Set(graphs[0])], copies: graphs.length };
 }
 
-function tableQuizVariants(docs, imgMap, blocks = []) {
-  const variants = [];
-  const signatures = new Set();
-  let wordTableOrdinal = -1;
-  const tables = docs.flatMap((doc) => xmlElements(doc, "tbl"));
-  const writingInstruction = blocks.find((b)=>b.type === "text" && /문장의\s*첫.*대문자/.test(b.text))?.text || "";
-  const textOf = (node) => xmlElements(node, "p").map((p) => xmlElements(p, "t").map((t) => t.textContent).join("")).join("\n").trim();
-  const isWordTable = (table) => {
-    const text = textOf(table);
-    return /영어/.test(text) && /한국어/.test(text) && /No\./i.test(text) && /Test\s*\(/i.test(text);
-  };
-  for (let ti = 0; ti < tables.length; ti++) {
-    const table = tables[ti];
-    if (!isWordTable(table)) continue;
-    wordTableOrdinal++;
-    const title = xmlElements(table, "t").map((t)=>t.textContent.trim()).find((s)=>/Test\s*\(/i.test(s));
-    const questions = [];
-    for (const row of Array.from(table.childNodes).filter((n)=>n.localName === "tr")) {
-      const cells = new Map();
-      Array.from(row.childNodes).filter((n)=>n.localName === "tc").forEach((cell, i) => {
-        const addr = xmlElements(cell,"cellAddr")[0];
-        cells.set(Number(addr?.getAttribute("colAddr") ?? i), textOf(cell));
-      });
-      for (const [col, text] of cells) {
-        if (!/^\d{1,2}$/.test(text) || !cells.has(col+1) || !cells.has(col+2)) continue;
-        const english = cells.get(col+1), korean = cells.get(col+2);
-        const blankEnglish = !english.replace(/[\s_＿.\-…]/g, "");
-        questions.push({ num: Number(text), type: "short", multi: false,
-          prompt: blankEnglish ? "우리말 뜻에 맞는 영어 단어를 쓰세요." : "영어 단어의 우리말 뜻을 쓰세요.",
-          passage: `영어: ${english || "________"}\n한국어: ${korean || "________"}`,
-          choices: [], images: [], answer: "", points: 1, explain: "" });
+function parseQuizTableRowNum(text) {
+  const m = /^\s*(?:(\d{1,3})\s*[.)]?|\((\d{1,3})\)|\[(\d{1,3})\]|(\d{1,3})\s*번)\s*$/.exec(String(text ?? ""));
+  if (!m) return null;
+  const n = Number(m[1] || m[2] || m[3] || m[4]);
+  return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null;
+}
+
+function isBlankQuizTableCell(text) {
+  const s = String(text ?? "").trim();
+  if (!s) return true;
+  const noEmptyBoxes = s.replace(/\(\s*\)|（\s*）|\[\s*\]/g, "");
+  const core = noEmptyBoxes.replace(/[\s_＿.\-–—…·]/g, "");
+  if (!core) return true;
+  return /(?:[_＿]\s*){3,}/.test(s) && core.length <= 2;
+}
+
+function isStudentMetaLine(line) {
+  const s = cleanText(line);
+  if (!s) return true;
+  if (!/(?:학년|반|번호|이름|성명|학번|날짜|점수|Name|Class|Date|Score|\(\s+\)\s*번)/i.test(s)) return false;
+  const leftover = s
+    .replace(/\b(?:Name|Class|No\.?|Date|Score)\b\s*[:：]?/gi, "")
+    .replace(/(?:\d+\s*학년|\d*\s*반|\d*\s*번|학년|번호|이름|성명|학번|날짜|점수)\s*[:：]?/g, "")
+    .replace(/\([^)]*\)|（[^）]*）|\[[^\]]*\]/g, "")
+    .replace(/[\s,./·:：_＿\-–—()（）\[\]]+/g, "");
+  return !leftover;
+}
+
+function cleanQuizTableTitle(rawText) {
+  for (const rawLine of String(rawText ?? "").split("\n")) {
+    const line = cleanText(rawLine)
+      .replace(/\s+(?:\d+\s*학년\s*\(?[\s_＿]*\)?|\(\s*\)\s*학년)[\s\S]*$/i, "")
+      .replace(/\s+(?:반|번호|이름|성명|Name|Class|Date|Score)\s*[:：(（][\s\S]*$/i, "")
+      .trim();
+    if (!line || isStudentMetaLine(line)) continue;
+    return line;
+  }
+  return "";
+}
+
+function extractXmlTableGrid(table) {
+  if (!table || xmlElements(table, "tbl").length > 0) return null;
+  const trs = Array.from(table.childNodes).filter((n) => n.localName === "tr");
+  const rows = [];
+  const cells = [];
+  const cellMap = new Map();
+  let maxRow = -1, maxCol = -1;
+  const textOfCell = (node) => xmlElements(node, "p")
+    .map((p) => xmlElements(p, "t").map((t) => t.textContent).join(""))
+    .join("\n")
+    .trim();
+  trs.forEach((tr, rIdx) => {
+    const tcs = Array.from(tr.childNodes).filter((n) => n.localName === "tc");
+    const rowCells = [];
+    tcs.forEach((tc, cIdx) => {
+      const addr = xmlElements(tc, "cellAddr")[0];
+      const span = xmlElements(tc, "cellSpan")[0];
+      const row = Number(addr?.getAttribute("rowAddr") ?? rIdx);
+      const col = Number(addr?.getAttribute("colAddr") ?? cIdx);
+      const colSpan = Math.max(1, Number(span?.getAttribute("colSpan") ?? 1));
+      const rowSpan = Math.max(1, Number(span?.getAttribute("rowSpan") ?? 1));
+      const text = textOfCell(tc);
+      const entry = { row, col, originRow: row, originCol: col, colSpan, rowSpan, text, isBlank: isBlankQuizTableCell(text) };
+      rowCells.push(entry);
+      cells.push(entry);
+      for (let sr = 0; sr < rowSpan; sr++) {
+        for (let sc = 0; sc < colSpan; sc++) {
+          const key = `${row + sr}:${col + sc}`;
+          if (sr === 0 && sc === 0) cellMap.set(key, entry);
+          else if (!cellMap.has(key)) cellMap.set(key, { ...entry, row: row + sr, col: col + sc, isSpannedContinuation: true });
+        }
+      }
+      if (row + rowSpan - 1 > maxRow) maxRow = row + rowSpan - 1;
+      if (col + colSpan - 1 > maxCol) maxCol = col + colSpan - 1;
+    });
+    rows.push({ row: rowCells[0]?.row ?? rIdx, cells: rowCells });
+  });
+  const rowCnt = Math.max(Number(table.getAttribute?.("rowCnt") || 0), maxRow + 1);
+  const colCnt = Math.max(Number(table.getAttribute?.("colCnt") || 0), maxCol + 1);
+  const text = cells.map((c) => c.text).filter(Boolean).join("\n");
+  return { rowCnt, colCnt, rows, cells, cellMap, text };
+}
+
+function analyzeQuizTableGrid(grid, expectedStart = 1) {
+  if (!grid || grid.colCnt < 2 || grid.rowCnt < 2) return null;
+  const isLegacyWordTable = /영어/.test(grid.text) && /한국어/.test(grid.text) && /No\./i.test(grid.text) && /Test\s*\(/i.test(grid.text);
+  const rowCellsMap = new Map();
+  for (const c of grid.cells) {
+    if (!rowCellsMap.has(c.row)) rowCellsMap.set(c.row, []);
+    rowCellsMap.get(c.row).push(c);
+  }
+  const bannerRowsSet = new Set();
+  for (const [r, rCells] of rowCellsMap) {
+    if (rCells.length === 1 && rCells[0].colSpan >= Math.max(2, grid.colCnt - 1)) bannerRowsSet.add(r);
+  }
+
+  const colCandidates = Array.from({ length: grid.colCnt }, () => []);
+  for (const c of grid.cells) {
+    if (bannerRowsSet.has(c.row) || c.colSpan !== 1) continue;
+    const num = parseQuizTableRowNum(c.text);
+    if (num !== null) colCandidates[c.col].push({ row: c.row, num, cell: c });
+  }
+  colCandidates.forEach((arr) => arr.sort((a, b) => a.row - b.row));
+
+  const extractRun = (col, startNum) => {
+    const arr = colCandidates[col] || [];
+    const idx = arr.findIndex((x) => x.num === startNum);
+    if (idx < 0) return [];
+    const run = [arr[idx]];
+    let next = startNum + 1;
+    for (let i = idx + 1; i < arr.length; i++) {
+      if (arr[i].num === next && arr[i].row > run[run.length - 1].row) {
+        run.push(arr[i]);
+        next++;
       }
     }
-    questions.sort((a,b)=>a.num-b.num);
-    if (!questions.length || questions.some((q,i)=>q.num!==i+1)) continue;
-    // The next small table contains sentence questions belonging to this test,
-    // before the next word table starts a different printed version.
-    const lastWord = questions[questions.length-1].num;
-    for (let j=ti+1; j<tables.length && !isWordTable(tables[j]); j++) {
-      const parsed = splitBlocksToQuestions(hwpxSectionBlocks(tables[j], imgMap));
-      if (parsed.detected_count) parsed.questions.filter((q)=>q.num>lastWord).forEach((q)=>{
-        q.prompt = [writingInstruction, questionContent(q)].filter(Boolean).join("\n\n");
-        q.passage = "";
-        questions.push(q);
-      });
+    return run;
+  };
+
+  let bestGroups = [];
+  for (let c0 = 0; c0 <= grid.colCnt - 2; c0++) {
+    const firstRun = extractRun(c0, expectedStart);
+    if (firstRun.length < 2) continue;
+    const groups = [{ numCol: c0, runs: firstRun }];
+    let lastCol = c0;
+    let nextExpected = expectedStart + firstRun.length;
+    while (lastCol + 2 < grid.colCnt) {
+      let foundNext = null;
+      for (let ck = lastCol + 2; ck <= grid.colCnt - 2; ck++) {
+        const nextRun = extractRun(ck, nextExpected);
+        if (nextRun.length >= 1) {
+          foundNext = { numCol: ck, runs: nextRun };
+          break;
+        }
+      }
+      if (!foundNext) break;
+      groups.push(foundNext);
+      lastCol = foundNext.numCol;
+      nextExpected += foundNext.runs.length;
     }
-    const signature = JSON.stringify({title,questions});
-    if (!signatures.has(signature)) {
-      signatures.add(signature);
-      variants.push({title,questions,source_word_table:wordTableOrdinal});
+    bestGroups = groups;
+    break;
+  }
+  if (!bestGroups.length) return null;
+
+  // Validate group widths & guard against side-by-side duplicate copy inside the same table
+  const numCols = bestGroups.map((g) => g.numCol);
+  let lastGroupEndCol = grid.colCnt - 1;
+  if (numCols.length === 1) {
+    for (let ck = numCols[0] + 2; ck <= grid.colCnt - 2; ck++) {
+      const dupRun = extractRun(ck, expectedStart);
+      if (dupRun.length >= 2) {
+        lastGroupEndCol = ck - 1;
+        break;
+      }
+    }
+  } else {
+    const stride = numCols[1] - numCols[0];
+    if (stride < 2) return null;
+    for (let gi = 1; gi < numCols.length; gi++) {
+      if (numCols[gi] - numCols[gi - 1] !== stride) return null;
+    }
+    if (grid.colCnt - numCols[numCols.length - 1] !== stride) return null;
+  }
+
+  const groupInfos = bestGroups.map((g, gi) => {
+    const startCol = g.numCol;
+    const endCol = gi < bestGroups.length - 1 ? bestGroups[gi + 1].numCol - 1 : lastGroupEndCol;
+    const cols = [];
+    for (let c = startCol; c <= endCol; c++) cols.push(c);
+    return { ...g, cols };
+  });
+  if (groupInfos.some((g) => g.cols.length < 2)) return null;
+
+  const allRuns = groupInfos.flatMap((g) => g.runs.map((r) => ({ ...r, numCol: g.numCol, groupCols: g.cols })));
+  const minTotal = expectedStart === 1 ? (isLegacyWordTable ? 2 : 3) : 2;
+  if (allRuns.length < minTotal) return null;
+
+  const firstDataRow = Math.min(...allRuns.map((r) => r.row));
+  let headerRow = -1;
+  if (firstDataRow - 1 >= 0 && !bannerRowsSet.has(firstDataRow - 1)) {
+    const hdrCells = rowCellsMap.get(firstDataRow - 1) || [];
+    const hasNonBannerLayout = hdrCells.length >= 2 || hdrCells.some((c) => c.colSpan < grid.colCnt);
+    if (hasNonBannerLayout && hdrCells.some((c) => cleanText(c.text))) headerRow = firstDataRow - 1;
+  }
+
+  const colHeaders = new Map();
+  if (headerRow >= 0) {
+    for (const hc of (rowCellsMap.get(headerRow) || [])) {
+      const lbl = cleanText(hc.text);
+      if (!lbl) continue;
+      for (let sc = 0; sc < hc.colSpan; sc++) {
+        if (!colHeaders.has(hc.col + sc)) colHeaders.set(hc.col + sc, lbl);
+      }
     }
   }
+
+  const bannerCutoff = headerRow >= 0 ? headerRow : firstDataRow;
+  const bannerTexts = grid.cells
+    .filter((c) => c.row < bannerCutoff && cleanText(c.text))
+    .sort((a, b) => a.row - b.row || a.col - b.col)
+    .map((c) => c.text);
+  const title = cleanQuizTableTitle(bannerTexts.join("\n"));
+
+  const items = [];
+  for (const r of allRuns) {
+    const payloadCols = r.groupCols.filter((c) => c !== r.numCol);
+    const seenOrigins = new Set();
+    const blankCols = [];
+    const promptCols = [];
+    for (const c of payloadCols) {
+      const cell = grid.cellMap.get(`${r.row}:${c}`);
+      const origCol = cell ? cell.originCol : c;
+      const origKey = `${cell ? cell.originRow : r.row}:${origCol}`;
+      if (seenOrigins.has(origKey)) continue;
+      seenOrigins.add(origKey);
+      if (!cell || cell.isBlank) blankCols.push(origCol);
+      else promptCols.push(origCol);
+    }
+    if (!blankCols.length) continue;
+    items.push({
+      num: r.num,
+      row: r.row,
+      numCol: r.numCol,
+      groupCols: r.groupCols,
+      blankCols,
+      promptCols,
+    });
+  }
+
+  if (items.length < minTotal || items.length < Math.ceil(allRuns.length * 0.75)) return null;
+  items.sort((a, b) => a.num - b.num);
+  if (items.some((it, i) => it.num !== expectedStart + i)) return null;
+
+  return {
+    title,
+    isLegacyWordTable,
+    headerRow,
+    numCols,
+    groups: groupInfos,
+    colHeaders,
+    items,
+    startNum: expectedStart,
+    endNum: expectedStart + items.length - 1,
+  };
+}
+
+function buildQuizTableQuestions(analysis, grid, tableOrdinal) {
+  return analysis.items.map((item) => {
+    const { num, row, numCol, groupCols, blankCols, promptCols } = item;
+    const cellText = (c) => cleanText(grid.cellMap.get(`${row}:${c}`)?.text || "");
+    const headerOf = (c) => analysis.colHeaders.get(c) || "";
+    const meta = {
+      tableOrdinal,
+      row,
+      numCol,
+      groupCols,
+      headerRow: analysis.headerRow,
+      answerCols: blankCols,
+    };
+    if (analysis.isLegacyWordTable && groupCols.length === 3 && blankCols.length === 1) {
+      const english = cellText(groupCols[1]);
+      const korean = cellText(groupCols[2]);
+      const blankEnglish = isBlankQuizTableCell(english);
+      return {
+        num,
+        type: "short",
+        multi: false,
+        prompt: blankEnglish ? "우리말 뜻에 맞는 영어 단어를 쓰세요." : "영어 단어의 우리말 뜻을 쓰세요.",
+        passage: `영어: ${english || "________"}\n한국어: ${korean || "________"}`,
+        choices: [],
+        images: [],
+        answer: "",
+        points: 1,
+        explain: "",
+        _table_cell_meta: meta,
+      };
+    }
+    const promptParts = promptCols
+      .map((c) => ({ header: headerOf(c), text: cellText(c) }))
+      .filter((p) => p.text);
+    const promptBody = promptParts
+      .map((p) => (promptParts.length > 1 && p.header ? `${p.header}: ${p.text}` : p.text))
+      .join("\n");
+    if (blankCols.length >= 2) {
+      const response_items = blankCols.map((c, idx) => ({ label: headerOf(c) || `답칸 ${idx + 1}` }));
+      return {
+        num,
+        type: "blanks",
+        multi: false,
+        prompt: promptBody || `${num}번 (${response_items.map((r) => r.label).join(" · ")})`,
+        passage: "",
+        choices: [],
+        response_items,
+        images: [],
+        answer: "",
+        points: 1,
+        explain: "",
+        _table_cell_meta: meta,
+      };
+    }
+    const ansLabel = headerOf(blankCols[0]);
+    return {
+      num,
+      type: "short",
+      multi: false,
+      prompt: promptBody || `${num}번 ${ansLabel || "받아쓰기"}`,
+      passage: promptBody && ansLabel ? `${ansLabel}: ________` : "",
+      choices: [],
+      images: [],
+      answer: "",
+      points: 1,
+      explain: "",
+      _table_cell_meta: meta,
+    };
+  });
+}
+
+function stripTransientQuizMeta(questions) {
+  return (questions || []).map((q) => {
+    const copy = { ...q };
+    delete copy._table_cell_meta;
+    delete copy._answer_regions;
+    return copy;
+  });
+}
+
+function tableQuizVariants(docs, imgMap, blocks = [], fallbackTitle = "") {
+  const tables = docs.flatMap((doc) => xmlElements(doc, "tbl"));
+  const grids = tables.map((t) => extractXmlTableGrid(t));
+  const writingInstruction = blocks.find((b) => b.type === "text" && /문장의\s*첫.*대문자/.test(b.text))?.text || "";
+
+  // Assign sequential quizOrdinals across matching start & continuation tables
+  const matchedEntries = new Array(tables.length).fill(null);
+  let quizOrdinal = -1;
+  let expectedCont = 0;
+  for (let i = 0; i < tables.length; i++) {
+    const g = grids[i];
+    if (!g) continue;
+    const startAnalysis = analyzeQuizTableGrid(g, 1);
+    if (startAnalysis) {
+      quizOrdinal++;
+      matchedEntries[i] = { kind: "start", analysis: startAnalysis, grid: g, ordinal: quizOrdinal };
+      expectedCont = startAnalysis.endNum + 1;
+      continue;
+    }
+    if (expectedCont > 1) {
+      const contAnalysis = analyzeQuizTableGrid(g, expectedCont);
+      if (contAnalysis) {
+        quizOrdinal++;
+        matchedEntries[i] = { kind: "cont", analysis: contAnalysis, grid: g, ordinal: quizOrdinal };
+        expectedCont = contAnalysis.endNum + 1;
+      }
+    }
+  }
+
+  const variants = [];
+  const variantsBySig = new Map();
+  const consumedTables = new Set();
+
+  for (let ti = 0; ti < tables.length; ti++) {
+    const entry = matchedEntries[ti];
+    if (!entry || entry.kind !== "start") continue;
+    consumedTables.add(tables[ti]);
+    const title = entry.analysis.title;
+    const questions = buildQuizTableQuestions(entry.analysis, entry.grid, entry.ordinal);
+    const tableOrdinals = [entry.ordinal];
+    let lastNum = questions[questions.length - 1].num;
+
+    for (let j = ti + 1; j < tables.length; j++) {
+      const nextEntry = matchedEntries[j];
+      if (nextEntry && nextEntry.kind === "start") break;
+      if (nextEntry && nextEntry.kind === "cont") {
+        consumedTables.add(tables[j]);
+        const contQs = buildQuizTableQuestions(nextEntry.analysis, nextEntry.grid, nextEntry.ordinal);
+        questions.push(...contQs);
+        tableOrdinals.push(nextEntry.ordinal);
+        lastNum = questions[questions.length - 1].num;
+        continue;
+      }
+      const parsed = splitBlocksToQuestions(hwpxSectionBlocks(tables[j], imgMap));
+      if (parsed.detected_count) {
+        const followUps = parsed.questions.filter((q) => q.num > lastNum);
+        if (followUps.length) {
+          consumedTables.add(tables[j]);
+          followUps.forEach((q) => {
+            q.prompt = [writingInstruction, questionContent(q)].filter(Boolean).join("\n\n");
+            q.passage = "";
+            questions.push(q);
+          });
+        }
+      }
+    }
+
+    const signature = JSON.stringify({ title, questions: stripTransientQuizMeta(questions) });
+    if (variantsBySig.has(signature)) {
+      const existing = variantsBySig.get(signature);
+      existing.duplicate_copies = (existing.duplicate_copies || 1) + 1;
+      existing.duplicate_ordinals.push(...tableOrdinals);
+    } else {
+      const variant = {
+        title,
+        questions,
+        source_word_table: entry.ordinal,
+        table_ordinals: tableOrdinals,
+        duplicate_ordinals: [...tableOrdinals],
+        duplicate_copies: 1,
+        isLegacyWordTable: entry.analysis.isLegacyWordTable,
+      };
+      variantsBySig.set(signature, variant);
+      variants.push(variant);
+    }
+  }
+
+  if (!variants.length) return [];
+
+  // Guard against normal multi-question exams that merely contain a small blank table
+  if (!variants.some((v) => v.isLegacyWordTable)) {
+    const outsideBlocks = docs.flatMap((doc) => hwpxSectionBlocks(doc, imgMap, () => "", null, consumedTables));
+    if (splitBlocksToQuestions(outsideBlocks).detected_count >= 2) return [];
+  }
+
   const counts = new Map();
-  variants.forEach((variant)=>{
-    variant.questions.forEach((q)=>prepareQuestion(q,true));
-    const count = (counts.get(variant.title)||0)+1;
-    counts.set(variant.title,count);
-    variant.label = `${variant.title}${count>1 ? ` · 다른 문장 구성 ${count}` : ""} (${variant.questions.length}문항)`;
+  variants.forEach((variant) => {
+    variant.questions.forEach((q) => prepareQuestion(q, true));
+    const displayTitle = variant.title || fallbackTitle || "표 형식 시험지";
+    const count = (counts.get(displayTitle) || 0) + 1;
+    counts.set(displayTitle, count);
+    variant.label = `${displayTitle}${count > 1 ? ` · 다른 구성 ${count}` : ""} (${variant.questions.length}문항)`;
+    delete variant.isLegacyWordTable;
   });
   return variants;
 }
@@ -2547,11 +2961,15 @@ async function parseHwpxStructure(file) {
   }
 
   // Unreferenced BinData may be a deleted image; never append it to the last question.
-  const variants = tableQuizVariants(sectionDocs, imgMap, blocks);
+  const fallbackTitle = file.name.replace(/\.[^.]+$/, "");
+  const variants = tableQuizVariants(sectionDocs, imgMap, blocks, fallbackTitle);
   if (variants.length) {
+    const warnings = variants.length > 1
+      ? [`${variants.length}가지 시험지 구성을 찾았습니다. 편집 화면의 ‘가져올 시험지’에서 사용할 구성을 선택해 주세요.`]
+      : ((variants[0].duplicate_copies || 1) > 1 ? [`같은 시험지 ${variants[0].duplicate_copies}부 중 한 부만 가져왔습니다.`] : []);
     return { mode: "cards", page_images: [], questions: variants[0].questions,
-      suggested_title: variants[0].title, header_logo: "", detected_count: variants[0].questions.length, variants,
-      warnings: variants.length > 1 ? [`${variants.length}가지 시험지 구성을 찾았습니다. 편집 화면의 ‘가져올 시험지’에서 사용할 구성을 선택해 주세요.`] : [] };
+      suggested_title: variants[0].title || fallbackTitle, header_logo: "", detected_count: variants[0].questions.length, variants,
+      warnings };
   }
   const { questions, docTitle, headerLogo, detected_count } = splitBlocksToQuestions(blocks);
   return {
@@ -3201,63 +3619,196 @@ async function applyOriginalHwp(doc,parsed,pages,pageImages) {
       groups.get(key).runs.push(run);
     }
     const compare=(a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2];
-    const words=[...groups.values()].filter((g)=>{
-      const text=g.runs.map((r)=>r.text).join(" ");
-      return /Test\s*\(/i.test(text) && /영어/.test(text) && /한국어/.test(text) && /No\./i.test(text);
-    }).sort((a,b)=>compare(a.ref,b.ref));
     const boxes=new Map();
     const cells=(ref,page)=>{
       const key=`${ref.join(":")}:${page}`;
       if(!boxes.has(key)){try{boxes.set(key,JSON.parse(doc.getTableCellBboxesAtPage(...ref,page-1)));}catch(_){boxes.set(key,[]);}}
       return boxes.get(key);
     };
+    const buildRhwpTableGrid=(group)=>{
+      const groupPages=[...new Set(group.runs.map((r)=>r.page))].sort((a,b)=>a-b);
+      const gridCells=[], cellMap=new Map(), cellEntries=[];
+      let maxRow=-1, maxCol=-1, rowOffset=0;
+      for(const p of groupPages) {
+        const pCells=cells(group.ref,p);
+        if(!pCells.length)continue;
+        const pageRunsByCell=new Map();
+        for(const r of group.runs) {
+          if(r.page!==p || r.cellIdx===undefined)continue;
+          if(!pageRunsByCell.has(r.cellIdx))pageRunsByCell.set(r.cellIdx,[]);
+          pageRunsByCell.get(r.cellIdx).push(r);
+        }
+        const minPageRow=Math.min(...pCells.map((c)=>c.row));
+        const effOffset=(rowOffset>0 && minPageRow===0)?rowOffset:0;
+        let pageMaxRow=maxRow;
+        for(const c of pCells) {
+          const runsForCell=(pageRunsByCell.get(c.cellIdx) || []).sort((a,b)=>(a.y-b.y) || (a.x-b.x));
+          let cellTxt="";
+          if(runsForCell.length) {
+            const lines=[];let curLine=[runsForCell[0]];
+            for(let i=1;i<runsForCell.length;i++) {
+              const prev=curLine[curLine.length-1], cur=runsForCell[i];
+              if(Math.abs(cur.y-prev.y)<=Math.max(2,(cur.h || prev.h || 10)*0.45))curLine.push(cur);
+              else {lines.push(curLine);curLine=[cur];}
+            }
+            lines.push(curLine);
+            cellTxt=lines.map((ln)=>{
+              let s=String(ln[0].displayText ?? ln[0].text ?? "");
+              for(let k=1;k<ln.length;k++) {
+                const pr=ln[k-1], cr=ln[k], cs=String(cr.displayText ?? cr.text ?? "");
+                const gap=(cr.x ?? 0)-((pr.x ?? 0)+(pr.w ?? 0));
+                if(gap>Math.max(1.5,(cr.h || pr.h || 10)*0.22) && !/\s$/.test(s) && !/^\s/.test(cs))s+=" ";
+                s+=cs;
+              }
+              return s.trim();
+            }).filter(Boolean).join("\n");
+          }
+          const gRow=c.row+effOffset;
+          const colSpan=Math.max(1,c.colSpan || 1), rowSpan=Math.max(1,c.rowSpan || 1);
+          const entry={page:p,cellIdx:c.cellIdx,rawRow:c.row,row:gRow,col:c.col,originRow:gRow,originCol:c.col,colSpan,rowSpan,text:cellTxt,isBlank:isBlankQuizTableCell(cellTxt),rawCell:c};
+          gridCells.push(entry);
+          cellEntries.push(entry);
+          for(let sr=0;sr<rowSpan;sr++)for(let sc=0;sc<colSpan;sc++) {
+            const key=`${gRow+sr}:${c.col+sc}`;
+            if(sr===0 && sc===0)cellMap.set(key,entry);
+            else if(!cellMap.has(key))cellMap.set(key,{...entry,row:gRow+sr,col:c.col+sc,isSpannedContinuation:true});
+          }
+          if(gRow+rowSpan-1>maxRow)maxRow=gRow+rowSpan-1;
+          if(gRow+rowSpan-1>pageMaxRow)pageMaxRow=gRow+rowSpan-1;
+          if(c.col+colSpan-1>maxCol)maxCol=c.col+colSpan-1;
+        }
+        rowOffset=pageMaxRow+1;
+      }
+      if(!gridCells.length)return null;
+      return {rowCnt:maxRow+1,colCnt:maxCol+1,cells:gridCells,cellMap,cellEntries,text:gridCells.map((c)=>c.text).filter(Boolean).join("\n")};
+    };
+
+    const allGroups=[...groups.values()].sort((a,b)=>compare(a.ref,b.ref));
+    const quizGroups=[];
+    const quizGroupSet=new Set();
+    let expectedCont=0;
+    for(const g of allGroups) {
+      const grid=buildRhwpTableGrid(g);
+      if(!grid)continue;
+      const startAnalysis=analyzeQuizTableGrid(grid,1);
+      if(startAnalysis) {
+        g.grid=grid;g.analysis=startAnalysis;
+        quizGroups.push(g);quizGroupSet.add(g);
+        expectedCont=startAnalysis.endNum+1;
+        continue;
+      }
+      if(expectedCont>1) {
+        const contAnalysis=analyzeQuizTableGrid(grid,expectedCont);
+        if(contAnalysis) {
+          g.grid=grid;g.analysis=contAnalysis;
+          quizGroups.push(g);quizGroupSet.add(g);
+          expectedCont=contAnalysis.endNum+1;
+        }
+      }
+    }
+
     for(const variant of parsed.variants) {
-      const ordinal=variant.source_word_table ?? 0,group=words[ordinal],next=words[ordinal+1];
+      const lastOrd=variant.table_ordinals?.at(-1) ?? (variant.source_word_table ?? 0);
+      const lastGroup=quizGroups[lastOrd];
+      const nextStartGroup=quizGroups.slice(lastOrd+1).find((g)=>g.analysis.startNum===1);
+      const usedWritingGroups=new Set();
       for(const q of variant.questions) {
         const regions=[];
-        if(group) {
-          const numeric=group.runs.find((r)=>r.text.trim()===String(q.num) && cells(group.ref,r.page).some((c)=>c.cellIdx===r.cellIdx && c.row>=2 && c.col%3===0));
-          if(numeric) {
-            const all=cells(group.ref,numeric.page),numberCell=all.find((c)=>c.cellIdx===numeric.cellIdx);
-            if(numberCell) {
-              const col=Math.floor(numberCell.col/3)*3;
-              const own=all.filter((c)=>c.row===numberCell.row && c.col>=col && c.col<col+3);
-              const head=all.filter((c)=>c.row===1 && c.col>=col && c.col<col+3 && c.colSpan<=3);
-              const header=unionSourceRects(head),row=unionSourceRects(own);
-              if(header)regions.push({page:numeric.page,rect:header,role:"shared"});
-              if(row)regions.push({page:numeric.page,rect:row,role:"question"});
+        const meta=q._table_cell_meta;
+        const qGroup=meta ? quizGroups[meta.tableOrdinal] : null;
+        if(meta && qGroup) {
+          const minDataRow=meta.headerRow>=0 ? meta.headerRow+1 : 0;
+          const numEntry=qGroup.grid.cellEntries.find((e)=>e.col===meta.numCol && parseQuizTableRowNum(e.text)===q.num && e.row>=minDataRow);
+          if(numEntry) {
+            const all=cells(qGroup.ref,numEntry.page);
+            const own=all.filter((c)=>c.row===numEntry.rawRow && meta.groupCols.includes(c.col));
+            const head=meta.headerRow>=0 && numEntry.row===numEntry.rawRow
+              ? all.filter((c)=>c.row===meta.headerRow && meta.groupCols.includes(c.col) && (c.colSpan || 1)<=meta.groupCols.length && cleanText(qGroup.grid.cellEntries.find((e)=>e.page===numEntry.page && e.cellIdx===c.cellIdx)?.text || ""))
+              : [];
+            const header=unionSourceRects(head), rowRect=unionSourceRects(own);
+            if(header)regions.push({page:numEntry.page,rect:header,role:"shared"});
+            if(rowRect)regions.push({page:numEntry.page,rect:rowRect,role:"question"});
+            q._answer_regions=(meta.answerCols || [])
+              .map((ac)=>all.find((c)=>c.row===numEntry.rawRow && c.col===ac))
+              .filter(Boolean)
+              .map((c)=>({page:numEntry.page,rect:{x:c.x,y:c.y,width:c.w ?? c.width,height:c.h ?? c.height}}));
+          }
+        } else if(lastGroup) {
+          const writing=allGroups.filter((g)=>!quizGroupSet.has(g) && compare(g.ref,lastGroup.ref)>0 && (!nextStartGroup || compare(g.ref,nextStartGroup.ref)<0));
+          for(const table of writing) {
+            const run=table.runs.find((r)=>new RegExp(`^\\s*${q.num}\\s*[.)]`).test(r.text));
+            if(!run)continue;
+            const all=cells(table.ref,run.page), cell=all.find((c)=>c.cellIdx===run.cellIdx);
+            if(cell) {
+              usedWritingGroups.add(table);
+              const wordRect=unionSourceRects(cells(lastGroup.ref,run.page),0), writeRect=unionSourceRects(all,0);
+              if(wordRect && writeRect && writeRect.y>wordRect.y+wordRect.height+4)regions.push({page:run.page,role:"shared",rect:{x:writeRect.x,y:wordRect.y+wordRect.height,width:writeRect.width,height:writeRect.y-wordRect.y-wordRect.height}});
+              regions.push({page:run.page,rect:unionSourceRects([cell]),role:"question"});
             }
-          } else {
-            const writing=[...groups.values()].filter((g)=>compare(g.ref,group.ref)>0 && (!next || compare(g.ref,next.ref)<0));
-            for(const table of writing) {
-              const run=table.runs.find((r)=>new RegExp(`^\\s*${q.num}\\s*[.)]`).test(r.text));
-              if(!run)continue;
-              const all=cells(table.ref,run.page),cell=all.find((c)=>c.cellIdx===run.cellIdx);
-              if(cell) {
-                const wordRect=unionSourceRects(cells(group.ref,run.page),0),writeRect=unionSourceRects(all,0);
-                if(wordRect && writeRect && writeRect.y>wordRect.y+wordRect.height+4)regions.push({page:run.page,role:"shared",rect:{x:writeRect.x,y:wordRect.y+wordRect.height,width:writeRect.width,height:writeRect.y-wordRect.y-wordRect.height}});
-                regions.push({page:run.page,rect:unionSourceRects([cell]),role:"question"});
-              }
-              break;
-            }
+            break;
           }
         }
         await set(q,regions);
       }
       const used=[...new Set(variant.questions.flatMap((q)=>q.source_regions.map((r)=>r.page)))];
       const usedPagesList=used.length?used:pages.map((p)=>p.number);
-      variant.page_images=used.length?used.map((n)=>pageImages[n-1]):pageImages;
+      const pageCrops=new Map();
+      const ownOrds=new Set(variant.table_ordinals || []);
+      const dupOrds=(variant.duplicate_ordinals || []).filter((ord)=>!ownOrds.has(ord) && quizGroups[ord]);
+      if(dupOrds.length) {
+        for(const p of usedPagesList) {
+          const ownGroupObjs=[...[...ownOrds].map((ord)=>quizGroups[ord]).filter(Boolean),...usedWritingGroups];
+          const ownRects=ownGroupObjs.flatMap((g)=>cells(g.ref,p)).filter(Boolean);
+          const dupRectsList=dupOrds.map((ord)=>unionSourceRects(cells(quizGroups[ord].ref,p),0)).filter(Boolean);
+          const ownBounds=unionSourceRects(ownRects,0);
+          const pg=pages.find((page)=>page.number===p);
+          if(pg && ownBounds && dupRectsList.length) {
+            const overlaps=(a,b)=>a.x<b.x+b.width-4 && a.x+a.width>b.x+4 && a.y<b.y+b.height-4 && a.y+a.height>b.y+4;
+            const disjointDups=dupRectsList.filter((db)=>!overlaps(ownBounds,db));
+            if(disjointDups.length) {
+              const pad=12;
+              let x0=Math.max(0,ownBounds.x-pad), y0=Math.max(0,ownBounds.y-pad);
+              let x1=Math.min(pg.width,ownBounds.x+ownBounds.width+pad), y1=Math.min(pg.height,ownBounds.y+ownBounds.height+pad);
+              for(const db of disjointDups) {
+                if(db.x>=ownBounds.x+ownBounds.width-4)x1=Math.min(x1,(ownBounds.x+ownBounds.width+db.x)/2-3);
+                if(db.x+db.width<=ownBounds.x+4)x0=Math.max(x0,(db.x+db.width+ownBounds.x)/2+3);
+                if(db.y>=ownBounds.y+ownBounds.height-4)y1=Math.min(y1,(ownBounds.y+ownBounds.height+db.y)/2-3);
+                if(db.y+db.height<=ownBounds.y+4)y0=Math.max(y0,(db.y+db.height+ownBounds.y)/2+3);
+              }
+              if(x1-x0>=40 && y1-y0>=40)pageCrops.set(p,{x:x0,y:y0,width:x1-x0,height:y1-y0});
+            }
+          }
+        }
+      }
+      variant.page_images=[];
+      for(const n of usedPagesList) {
+        const pg=pages.find((page)=>page.number===n), crop=pageCrops.get(n);
+        if(pg && crop) {
+          const croppedUrl=await renderSvgToDataUrl(cropSvgSource(pg.svg,crop),1100);
+          variant.page_images.push(croppedUrl || pageImages[n-1]);
+        } else {
+          variant.page_images.push(pageImages[n-1]);
+        }
+      }
       const srcToDisp=new Map(usedPagesList.map((n,i)=>[n,i+1]));
       const feats=new Map(), dims=new Map();
       for(let vi=0;vi<usedPagesList.length;vi++) {
         const pg=pages.find((p)=>p.number===usedPagesList[vi]);
         if(!pg)continue;
-        const dp=vi+1;
-        dims.set(dp,{w:pg.width,h:pg.height});
-        const cv=await svgToAnalysisCanvas(pg.svg,880);
-        if(cv)feats.set(dp,extractPageOverlayFeatures(cv,pg.items,pg.width,pg.height));
+        const dp=vi+1, crop=pageCrops.get(pg.number);
+        const w=crop?crop.width:pg.width, h=crop?crop.height:pg.height;
+        dims.set(dp,{w,h});
+        const svgSrc=crop?cropSvgSource(pg.svg,crop):pg.svg;
+        const shiftedItems=crop
+          ? (pg.items || []).filter((it)=>it.x1>=crop.x && it.x0<=crop.x+crop.width && it.y1>=crop.y && it.y0<=crop.y+crop.height)
+            .map((it)=>({...it,x0:it.x0-crop.x,x1:it.x1-crop.x,y0:it.y0-crop.y,y1:it.y1-crop.y}))
+          : pg.items;
+        const cv=await svgToAnalysisCanvas(svgSrc,880);
+        if(cv)feats.set(dp,extractPageOverlayFeatures(cv,shiftedItems,w,h));
       }
-      buildQuestionOverlays(variant.questions,feats,srcToDisp,dims);
+      buildQuestionOverlays(variant.questions,feats,srcToDisp,dims,pageCrops);
+      for(const q of variant.questions){delete q._table_cell_meta;delete q._answer_regions;}
+      delete variant.duplicate_ordinals;delete variant.table_ordinals;
     }
     parsed.questions=parsed.variants[0].questions;
     parsed.page_images=parsed.variants[0].page_images;
