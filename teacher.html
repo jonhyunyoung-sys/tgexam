@@ -91,8 +91,8 @@
   .err-box { display: none; background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 9px 12px; font-size:.95rem; font-weight: 600; margin-bottom: 12px; }
   .err-box.show { display: block; }
 
-  .container { max-width: 1120px; margin: 22px auto; padding: 0 18px 60px; }
-  .grid-top { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; margin-bottom: 20px; align-items: start; }
+  .container { max-width: 1200px; margin: 22px auto; padding: 0 18px 60px; }
+  .grid-top { display: grid; grid-template-columns: minmax(260px, 0.58fr) minmax(0, 1.42fr); gap: 18px; margin-bottom: 20px; align-items: start; }
   .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }
   .card h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--navy); }
   .dropzone { border: 2px dashed #93c5fd; background: #f8fbff; border-radius: 12px; padding: 22px; text-align: center; cursor: pointer; transition: all 0.15s ease; }
@@ -422,7 +422,14 @@
   .res-table .res-cell-away-ok { color: var(--green); font-weight: 600; }
   .res-table .res-del-btn { min-height: 30px; padding: 3px 8px; font-size: calc(12px * var(--res-scale, 1)); }
 
-  /* Compact searchable "내 시험지" panel & per-exam hamburger popover */
+  /* Compact upload card (left) & searchable "내 시험지" panel (wide right) */
+  .upload-card { min-width: 0; padding: 16px; }
+  .upload-card .dropzone { padding: 18px 12px; border-width: 2.5px; }
+  .upload-card .dropzone strong { font-size: 1.08rem; }
+  .upload-card-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .upload-card-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .upload-card-btns .btn-sm { min-height: 36px; padding: 6px 10px; font-size: .82rem; flex: 1 1 auto; justify-content: center; }
+
   .my-exams-card { display: flex; flex-direction: column; min-width: 0; }
   .my-exams-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .my-exams-head h2 { margin: 0; display: flex; align-items: center; gap: 6px; }
@@ -523,24 +530,24 @@
 <main class="container" id="appSection" style="display:none;">
   <ol class="workflow" aria-label="시험지 배부 순서"><li><b>1</b>시험지 올리기</li><li><b>2</b>정답 확인</li><li><b>3</b>QR 배부</li></ol>
   <div class="grid-top">
-    <section class="card">
+    <section class="card upload-card">
       <h2>시험지 올리기</h2>
       <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="시험지 파일 선택" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('fileInput').click();}">
         <strong>＋ 파일 선택</strong>
-        <div>한글 · PDF · 이미지</div>
+        <div style="font-size:.86rem;color:var(--muted);">한글 · PDF · 이미지</div>
         <input id="fileInput" type="file" accept=".hwpx,.pdf,.png,.jpg,.jpeg,.webp,.hwp" multiple hidden />
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;">
-        <label style="font-size:.95rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <div class="upload-card-actions">
+        <label style="font-size:.88rem;display:flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="forcePageMode" />
           원본 그대로 보기
         </label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="upload-card-btns">
           <button type="button" class="btn btn-light btn-sm" id="manualNewBtn">+ 빈 시험지 만들기</button>
           <button type="button" class="btn btn-light btn-sm" id="sampleBtn">예시 보기</button>
         </div>
       </div>
-      <div id="parseStatus" style="margin-top:10px;font-size:.95rem;color:var(--blue);font-weight:600;"></div>
+      <div id="parseStatus" style="margin-top:8px;font-size:.86rem;color:var(--blue);font-weight:600;"></div>
     </section>
 
     <section class="card my-exams-card">
@@ -655,6 +662,7 @@
       <button type="button" class="btn btn-light btn-sm" id="answerKeyPreviewBtn" style="display:none;" onclick="showAnswerKeyPreview()">정답지 원본 확인</button>
       <label style="font-size:.95rem;align-self:center;"><input type="checkbox" id="showCompletedAnswers" checked onchange="renderEditorQuestions()" /> 완료한 정답도 보기</label>
       <label style="font-size:.95rem;align-self:center;">유형별 보기 <select id="recognitionFilter" onchange="setRecognitionFilter(this.value)"><option value="">전체 유형</option><option value="choice">선택형</option><option value="judgment">OX·참거짓</option><option value="matching">연결·짝짓기</option><option value="cloze">빈칸 완성</option><option value="summary">요약·표 완성</option><option value="ordering">순서·배열</option><option value="vocabulary">어휘</option><option value="reading">독해</option><option value="phonics">파닉스</option><option value="writing">문장 쓰기</option><option value="subquestions">여러 꼬리문제</option><option value="activity">활동형</option><option value="short_answer">단답</option></select></label>
+      <button type="button" class="btn btn-light btn-sm" id="renumberSeqBtn" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
     </div>
     <details id="importNotes" style="display:none;margin:8px 0;color:var(--muted);"></details>
     <div id="editorNotice" role="alert" style="display:none;padding:10px;color:#92400e;background:#fffbeb;border-radius:8px;margin:8px 0;"></div>
@@ -5693,17 +5701,68 @@ function questionImagesHtml(q,idx) {
 function questionNumberInput(q,idx) {
   return `<label>문항 번호 <input type="number" min="1" max="999" step="1" aria-label="문항 번호" value="${q.num}" onchange="setQuestionNumber(${idx},this.value)" style="width:76px;" /></label>`;
 }
-function setQuestionNumber(idx,value) {
-  const q=currentExam.questions[idx],num=Number(value);
-  if(!q)return;
-  if(!Number.isInteger(num) || num<1 || num>999 || currentExam.questions.some((other)=>other!==q && Number(other.num)===num)) {
-    editorNotice("문항 번호는 중복되지 않는 1~999의 정수로 입력해 주세요.");renderEditorQuestions();return;
+function applyQuestionNumberChange(targetQ, newNum) {
+  const prevNum = targetQ.num;
+  targetQ.num = newNum;
+  targetQ.source_label = String(newNum);
+  if (targetQ.source_local_num != null) targetQ.source_local_num = newNum;
+  if (typeof targetQ.prompt === "string") {
+    const placeholderRe = new RegExp(`^${prevNum}번\\s*(문항|문제|선\\s*잇기|받아쓰기)$`);
+    if (placeholderRe.test(targetQ.prompt.trim())) {
+      targetQ.prompt = targetQ.prompt.trim().replace(new RegExp(`^${prevNum}번`), `${newNum}번`);
+    }
   }
-  const old=q.num;q.num=num;
-  if(!q.source_label || q.source_label===String(old))q.source_label=String(num);
-  if(focusedQuestionNum===old)focusedQuestionNum=num;
-  renderEditorQuestions();editorNotice(`${old}번을 ${num}번으로 변경했습니다. 원본 이미지에 인쇄된 번호는 그대로입니다.`);
 }
+
+function setQuestionNumber(idx, value) {
+  const q = currentExam?.questions?.[idx];
+  const num = Number(value);
+  if (!q) return;
+  if (!Number.isInteger(num) || num < 1 || num > 999) {
+    if (typeof editorNotice === "function") editorNotice("문항 번호는 1~999 사이의 정수로 입력해 주세요.");
+    renderEditorQuestions();
+    return;
+  }
+  const old = Number(q.num);
+  if (num === old) return;
+  const other = currentExam.questions.find((o) => o !== q && Number(o.num) === num);
+  let msg = "";
+  if (other) {
+    applyQuestionNumberChange(other, old);
+    applyQuestionNumberChange(q, num);
+    if (focusedQuestionNum === old) focusedQuestionNum = num;
+    else if (focusedQuestionNum === num) focusedQuestionNum = old;
+    msg = `${old}번 ↔ ${num}번 문항 번호를 맞바꾸었습니다.`;
+  } else {
+    applyQuestionNumberChange(q, num);
+    if (focusedQuestionNum === old) focusedQuestionNum = num;
+    msg = `${old}번을 ${num}번으로 변경했습니다. 원본 이미지에 인쇄된 번호는 그대로입니다.`;
+  }
+  wsStatusNote = msg;
+  renderEditorQuestions();
+  if (typeof editorNotice === "function") editorNotice(msg);
+  if (typeof slotSettingsIdx !== "undefined" && slotSettingsIdx === idx && typeof document !== "undefined" && document.getElementById("slotSettingsModal")?.classList?.contains?.("show") && typeof openSlotSettingsModal === "function") {
+    openSlotSettingsModal(idx);
+  }
+}
+
+function renumberQuestionsSequential(startNum = 1) {
+  if (!currentExam?.questions?.length) return;
+  const base = Math.max(1, Math.min(900, Math.round(Number(startNum) || 1)));
+  let nextFocused = focusedQuestionNum;
+  currentExam.questions.forEach((q, i) => {
+    const oldNum = Number(q.num);
+    const newNum = base + i;
+    applyQuestionNumberChange(q, newNum);
+    if (focusedQuestionNum === oldNum) nextFocused = newNum;
+  });
+  focusedQuestionNum = nextFocused;
+  const msg = `문항 번호를 ${base}번부터 순서대로 다시 매겼습니다 (${currentExam.questions.length}문항).`;
+  wsStatusNote = msg;
+  renderEditorQuestions();
+  if (typeof editorNotice === "function") editorNotice(msg);
+}
+
 function renderCompactAnswerTable(list) {
   const all=document.getElementById("showCompletedAnswers").checked;
   const types={choice:"객관식",short:"주관식",sentence:"주관식 · 교사 확인",ox:"OX / T·F",matching:"연결",blanks:"여러 답칸·꼬리문제"};
@@ -6822,7 +6881,8 @@ function wsAnswerQuickActionsHtml() {
   const q = Number.isInteger(idx) ? currentExam?.questions?.[idx] : null;
   if (!q) return "";
   const label = escapeHtml(q.source_label || q.num);
-  return `<button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="openSlotSettingsModal(${idx})">⚙ ${label}번 설정</button>
+  return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:.86rem;font-weight:700;">번호 <input type="number" min="1" max="999" step="1" aria-label="문항 번호" value="${q.num}" onchange="setQuestionNumber(${idx},this.value)" style="width:66px;min-height:36px;padding:2px 6px;border:1px solid var(--border);border-radius:7px;" /></label>
+    <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="openSlotSettingsModal(${idx})">⚙ ${label}번 설정</button>
     <button type="button" class="btn btn-red btn-sm" style="min-height:38px;padding:4px 10px;" onclick="wsDeleteSelectedQuestion(${idx})">🗑 ${label}번 삭제</button>`;
 }
 
@@ -7236,6 +7296,7 @@ function wsLayoutBarHtml() {
       <label style="display:inline-flex;align-items:center;gap:4px;" title="이동·크기 조절 시 다른 칸과 겹치지 않도록 자동 제한"><input type="checkbox" ${wsNoOverlapEnabled ? "checked" : ""} onchange="wsNoOverlapEnabled=this.checked;renderEditorQuestions()" style="width:16px;height:16px;" /> 겹침 방지</label>
       <button type="button" class="btn ${overlapCount ? "btn-red" : "btn-light"} btn-sm" onclick="wsResolveCurrentPageOverlaps(1)">🛡 겹침 해소${overlapCount ? ` (${overlapCount})` : ""}</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
@@ -7310,6 +7371,7 @@ function wsLayoutBarHtml() {
   const canAddBlank = ["short", "sentence", "blanks", "ox"].includes(q.type);
   const canDelSlot = Boolean(slot) && q.type !== "choice" && (q.overlay?.slots?.length || 0) > 1;
   return `<strong>${escapeHtml(label)}</strong>
+    <label style="display:inline-flex;align-items:center;gap:4px;">번호 <input type="number" min="1" max="999" step="1" aria-label="문항 번호" value="${q.num}" onchange="setQuestionNumber(${idx},this.value)" style="width:64px;min-height:34px;padding:2px 6px;" /></label>
     <label style="display:inline-flex;align-items:center;gap:4px;">배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${idx}].points=Math.max(0.5,Number(this.value)||1)" style="width:62px;min-height:34px;padding:2px 6px;" /></label>
     ${multiHtml}
     ${choiceMatrixHtml}
@@ -7324,6 +7386,7 @@ function wsLayoutBarHtml() {
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
     </span>
     ${multiAlignHtml}
+    <button type="button" class="btn btn-light btn-sm" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
     <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 세부 설정</button>
     <button type="button" class="btn btn-red btn-sm" onclick="wsDeleteSelectedQuestion(${idx})">🗑 문항 삭제</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
@@ -7358,6 +7421,7 @@ function renderWorksheetEditor(list) {
         <strong id="wsZoomLabel" style="font-size:.88rem;min-width:44px;text-align:center;">${worksheetZoom}%</strong>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom+15)">＋</button>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(100)">맞춤</button>
+        <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="renumberQuestionsSequential(1)" title="모든 문항 번호를 1번부터 순서대로 다시 매기기">🔢 1~N 번호 정리</button>
         ${worksheetSubMode === "answer" ? `<span id="wsAnswerQuickActions" style="display:inline-flex;gap:6px;flex-wrap:wrap;">${wsAnswerQuickActionsHtml()}</span>` : ""}
       </div>
     </div>
