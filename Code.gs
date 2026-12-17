@@ -341,6 +341,16 @@ function doPost(e) {
       return jsonOut(deleteSubmissionRecord_(delExam, payload));
     }
 
+    if (action === "regrade_exam") {
+      lock = acquireScriptLock_(25000);
+      if (!lock) return jsonOut({ ok: false, retryable: true, error: "요청이 집중되어 잠시 대기 중입니다. 다시 시도해 주세요." });
+      var regExam = loadExamById_(String(payload.id || "").trim());
+      if (!regExam || regExam.owner_username !== user.username) {
+        return jsonOut({ ok: false, error: "권한이 없거나 시험지를 찾을 수 없습니다." });
+      }
+      return jsonOut(regradeExamSheet_(regExam));
+    }
+
     return jsonOut({ ok: false, error: "지원하지 않는 요청입니다: " + action });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
@@ -972,9 +982,18 @@ function gradeStructured_(q, raw, points) {
   var parts = items.map(function (item, i) {
     var norm = normalizeResponsePart_(q, item, picked[i]);
     var accepted = String(correct[i] || "").split("|").map(function (s) { return normalizeResponsePart_(q, item, s); }).filter(Boolean);
-    var textResult = q.type === "blanks" && !(item.choices || []).length && q.text_grading
+    var isChoiceBlank = Boolean((item.choices || []).length);
+    var textResult = q.type === "blanks" && !isChoiceBlank && q.text_grading
       ? matchTextAnswer_(picked[i], correct[i], q.text_grading) : null;
     var ratio = validLength ? (textResult ? textResult.ratio : (Boolean(norm) && accepted.indexOf(norm) !== -1 ? 1 : 0)) : 0;
+    if (validLength && !textResult && !isChoiceBlank && ratio === 0 && picked[i] && correct[i]) {
+      ratio = matchTextAnswer_(picked[i], correct[i], {
+        ignore_spaces: false,
+        ignore_case: true,
+        allow_typos: false,
+        normalized_credit: 100
+      }).ratio;
+    }
     var isCorrect = ratio === 1;
     if (isCorrect) right++;
     return { label: item.label || "답 " + (i + 1), picked: picked[i] || "", correct: correct[i] || "", is_correct: isCorrect, credit_ratio: ratio, match_kind: textResult ? textResult.kind : (isCorrect ? "exact" : "incorrect") };
@@ -1012,38 +1031,117 @@ function spellingDistance_(a, b, limit) {
   return previous[b.length];
 }
 
+function splitDelimitedList_(raw, includeSpaces) {
+  var text = String(raw == null ? "" : raw).normalize("NFKC").trim();
+  if (!text) return [];
+  // Treat dots as delimiters only when not inside a decimal number (3.14) and not a trailing period (apple.).
+  var replaced = text.replace(/\./g, function (_m, offset, str) {
+    var prev = offset > 0 ? str.charAt(offset - 1) : "";
+    var next = offset + 1 < str.length ? str.charAt(offset + 1) : "";
+    if (!next) return ".";
+    if (/\d/.test(prev) && /\d/.test(next)) return ".";
+    return "\u0000";
+  });
+  replaced = replaced.replace(/[,/;·、\r\n]+/g, "\u0000");
+  if (includeSpaces) replaced = replaced.replace(/\s+/g, "\u0000");
+  return replaced.split("\u0000").map(function (s) { return s.trim(); }).filter(Boolean);
+}
+
+function splitAnswerList_(raw) {
+  return splitDelimitedList_(raw, false);
+}
+
+function splitPickedByPunct_(raw) {
+  return splitDelimitedList_(raw, false);
+}
+
+function splitPickedByAll_(raw) {
+  return splitDelimitedList_(raw, true);
+}
+
+function matchSingleTextItem_(input, answer, p) {
+  var base = function (s) { return String(s == null ? "" : s).normalize("NFKC").trim(); };
+  var normalize = function (s) { s = base(s); if (p.ignore_case) s = s.toLowerCase(); return p.ignore_spaces ? s.replace(/\s+/g, "") : s; };
+  input = base(input);
+  answer = base(answer);
+  if (!input || !answer) return { ratio: 0, kind: "incorrect" };
+  if (input === answer) return { ratio: 1, kind: "exact" };
+  var a = normalize(input), b = normalize(answer);
+  if (a === b) return { ratio: p.normalized_credit / 100, kind: "normalized" };
+  if (!p.allow_typos || !a || !b) return { ratio: 0, kind: "incorrect" };
+  // Only letter edits are spelling errors. Preserve numbers, punctuation, word count and order.
+  var left = input.split(/\s+/), right = answer.split(/\s+/);
+  if (left.length !== right.length) return { ratio: 0, kind: "incorrect" };
+  if (!p.ignore_spaces && JSON.stringify(input.match(/\s+/g) || []) !== JSON.stringify(answer.match(/\s+/g) || [])) return { ratio: 0, kind: "incorrect" };
+  var leftWords = left.map(normalize), rightWords = right.map(normalize);
+  if (JSON.stringify(leftWords) !== JSON.stringify(rightWords) && JSON.stringify(leftWords.slice().sort()) === JSON.stringify(rightWords.slice().sort())) return { ratio: 0, kind: "incorrect" };
+  var edits = 0;
+  for (var i = 0; i < left.length; i++) {
+    var x = normalize(left[i]), y = normalize(right[i]);
+    if (x === y) continue;
+    if (!p.ignore_case && x.replace(/[^A-Z]/g, "") !== y.replace(/[^A-Z]/g, "")) return { ratio: 0, kind: "incorrect" };
+    if (x.replace(/[A-Za-z가-힣]/g, "") !== y.replace(/[A-Za-z가-힣]/g, "") || !/[A-Za-z가-힣]/.test(x) || y.length < 4 || x.length < 3) return { ratio: 0, kind: "incorrect" };
+    edits += spellingDistance_(x, y, p.max_typos);
+    if (edits > p.max_typos) return { ratio: 0, kind: "incorrect" };
+  }
+  if (edits > 0 && edits <= p.max_typos) return { ratio: p.typo_credit / 100, kind: "typo" };
+  return { ratio: 0, kind: "incorrect" };
+}
+
+function matchFlexibleList_(input, answer, p) {
+  var expectedItems = splitAnswerList_(answer);
+  if (!expectedItems.length) return { ratio: 0, kind: "incorrect" };
+  var pickedItems = null;
+  if (expectedItems.length >= 2) {
+    var byPunct = splitPickedByPunct_(input);
+    if (byPunct.length === expectedItems.length) {
+      pickedItems = byPunct;
+    } else {
+      var byAll = splitPickedByAll_(input);
+      if (byAll.length === expectedItems.length) pickedItems = byAll;
+    }
+  } else {
+    var singlePickedPunct = splitPickedByPunct_(input);
+    var answerSpaces = String(answer || "").normalize("NFKC").trim().split(/\s+/).filter(Boolean);
+    if (singlePickedPunct.length >= 2 && answerSpaces.length === singlePickedPunct.length) {
+      expectedItems = answerSpaces;
+      pickedItems = singlePickedPunct;
+    }
+  }
+  if (!pickedItems || pickedItems.length !== expectedItems.length) {
+    return { ratio: 0, kind: "incorrect" };
+  }
+  var minRatio = 1;
+  var worstKind = "exact";
+  for (var i = 0; i < expectedItems.length; i++) {
+    var res = matchSingleTextItem_(pickedItems[i], expectedItems[i], p);
+    if (res.ratio <= 0) return { ratio: 0, kind: "incorrect" };
+    if (res.ratio < minRatio) {
+      minRatio = res.ratio;
+      worstKind = res.kind;
+    } else if (worstKind === "exact" && res.kind !== "exact") {
+      worstKind = res.kind;
+    }
+  }
+  return { ratio: minRatio, kind: worstKind };
+}
+
 function matchTextAnswer_(picked, correct, policyInput) {
   var p = textGradingPolicy_(policyInput);
   var base = function (s) { return String(s == null ? "" : s).normalize("NFKC").trim(); };
-  var normalize = function (s) { s = base(s); if (p.ignore_case) s = s.toLowerCase(); return p.ignore_spaces ? s.replace(/\s+/g, "") : s; };
   var input = base(picked), alternatives = String(correct || "").split("|").map(base).filter(Boolean);
   if (!input) return { ratio: 0, kind: "incorrect" };
   var best = { ratio: 0, kind: "incorrect" };
   alternatives.forEach(function (answer) {
-    if (input === answer) { best = { ratio: 1, kind: "exact" }; return; }
+    var singleRes = matchSingleTextItem_(input, answer, p);
+    if (singleRes.ratio > best.ratio || (singleRes.ratio === best.ratio && singleRes.kind === "exact")) {
+      best = singleRes;
+    }
     if (best.kind === "exact") return;
-    var a = normalize(input), b = normalize(answer);
-    if (a === b) {
-      if (p.normalized_credit / 100 >= best.ratio) best = { ratio: p.normalized_credit / 100, kind: "normalized" };
-      return;
+    var listRes = matchFlexibleList_(input, answer, p);
+    if (listRes.ratio > best.ratio || (listRes.ratio === best.ratio && listRes.kind === "exact" && best.kind !== "exact")) {
+      best = listRes;
     }
-    if (!p.allow_typos || !a || !b) return;
-    // Only letter edits are spelling errors. Preserve numbers, punctuation, word count and order.
-    var left = input.split(/\s+/), right = answer.split(/\s+/);
-    if (left.length !== right.length) return;
-    if (!p.ignore_spaces && JSON.stringify(input.match(/\s+/g) || []) !== JSON.stringify(answer.match(/\s+/g) || [])) return;
-    var leftWords = left.map(normalize), rightWords = right.map(normalize);
-    if (JSON.stringify(leftWords) !== JSON.stringify(rightWords) && JSON.stringify(leftWords.slice().sort()) === JSON.stringify(rightWords.slice().sort())) return;
-    var edits = 0;
-    for (var i = 0; i < left.length; i++) {
-      var x = normalize(left[i]), y = normalize(right[i]);
-      if (x === y) continue;
-      if (!p.ignore_case && x.replace(/[^A-Z]/g, "") !== y.replace(/[^A-Z]/g, "")) return;
-      if (x.replace(/[A-Za-z가-힣]/g, "") !== y.replace(/[A-Za-z가-힣]/g, "") || !/[A-Za-z가-힣]/.test(x) || y.length < 4 || x.length < 3) return;
-      edits += spellingDistance_(x, y, p.max_typos);
-      if (edits > p.max_typos) return;
-    }
-    if (edits > 0 && edits <= p.max_typos && p.typo_credit / 100 > best.ratio) best = { ratio: p.typo_credit / 100, kind: "typo" };
   });
   return best;
 }
@@ -1084,9 +1182,23 @@ function gradeSubmission_(exam, answers) {
     var textMatch = null;
     if (qType === "choice") {
       if (isMulti) {
-        var pArr = picked.split(",").map(function (s) { return s.trim(); }).filter(Boolean).sort();
-        var aArr = correctRaw.split(",").map(function (s) { return s.trim(); }).filter(Boolean).sort();
-        isCorrect = pArr.length > 0 && JSON.stringify(pArr) === JSON.stringify(aArr);
+        var aArr = splitAnswerList_(correctRaw);
+        if (aArr.length <= 1) {
+          var spaceCorrect = String(correctRaw || "").normalize("NFKC").trim().split(/\s+/).filter(Boolean);
+          if (spaceCorrect.length >= 2) aArr = spaceCorrect;
+        }
+        var pickedPunct = splitPickedByPunct_(picked);
+        var pArr = pickedPunct;
+        var hasInnerSpaces = aArr.some(function (item) { return /\s/.test(item); });
+        if (!hasInnerSpaces && aArr.length >= 2 && pickedPunct.length !== aArr.length) {
+          var pickedAll = splitPickedByAll_(picked);
+          if (pickedAll.length === aArr.length) pArr = pickedAll;
+        }
+        var normSet = function (arr) {
+          return arr.map(function (s) { return s.replace(/\s+/g, " ").trim().toLowerCase(); }).filter(Boolean).sort();
+        };
+        var pSorted = normSet(pArr), aSorted = normSet(aArr);
+        isCorrect = pSorted.length > 0 && JSON.stringify(pSorted) === JSON.stringify(aSorted);
       } else {
         var accepted = correctRaw.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
         isCorrect = Boolean(picked && accepted.indexOf(picked) !== -1);
@@ -1100,6 +1212,15 @@ function gradeSubmission_(exam, answers) {
         return s.replace(/\s+/g, " ").trim().toLowerCase();
       }).filter(Boolean);
       isCorrect = Boolean(normPicked && acceptedShort.indexOf(normPicked) !== -1);
+      if (!isCorrect && picked && correctRaw) {
+        var flexRes = matchTextAnswer_(picked, correctRaw, {
+          ignore_spaces: false,
+          ignore_case: true,
+          allow_typos: false,
+          normalized_credit: 100
+        });
+        isCorrect = flexRes.ratio === 1;
+      }
     }
 
     var earned = textMatch ? Math.round(pts * textMatch.ratio * 1000000) / 1000000 : (isCorrect ? pts : 0);
@@ -1290,6 +1411,13 @@ function buildResultRowData_(exam, payload, gradeRes, submittedAt, submissionId,
       extraCols.push("_응답JSON");
     }
   }
+  if (payload && payload.answers && typeof payload.answers === "object") {
+    var origAnsStr = JSON.stringify(payload.answers);
+    if (origAnsStr.length <= 45000) {
+      cellByName["_원본답안JSON"] = origAnsStr;
+      extraCols.push("_원본답안JSON");
+    }
+  }
   if (gradeRes.pending_count) {
     var record = reviewRecordCells_(gradeRes, submissionId || Utilities.getUuid());
     Object.keys(record).forEach(function (key) {
@@ -1318,7 +1446,7 @@ function appendResultRowSnapshot_(exam, payload, gradeRes, submittedAt, snapshot
   if (isNewSheet) {
     headers = ["제출시각", "학년", "반", "번호", "풀이시간", "화면이탈", "득점", "만점", "100점환산", "채점상태"];
     for (var i = 0; i < qs.length; i++) headers.push(qs[i].num + "번");
-    ["_제출ID", "_답안해시", "_응답JSON"].concat(rowData.extraCols).forEach(function (col) {
+    ["_제출ID", "_답안해시", "_응답JSON", "_원본답안JSON"].concat(rowData.extraCols).forEach(function (col) {
       if (headers.indexOf(col) < 0) headers.push(col);
     });
     if (headers.length > sh.getMaxColumns()) {
@@ -1501,6 +1629,311 @@ function confirmSentenceScore_(exam, payload) {
   grade.details.forEach(function (d) { var ci = headers.indexOf(d.num + "번");if (ci >= 0) row[ci] = resultQuestionCell_(d); });
   sh.getRange(rowIndex + 1, 1, 1, headers.length).setValues([row]);
   return { ok: true, pending_count: grade.pending_count, total_earned: grade.total_earned };
+}
+
+function extractPickedFromResultCell_(cellText) {
+  var s = String(cellText == null ? "" : cellText).trim();
+  if (!s) return "";
+  var openIdx = s.indexOf(" (");
+  if (openIdx < 0) return "";
+  var stripped = s.replace(/\s*·\s*[\d.]+(?:\/[\d.]+)?점(?:\s*\(교사 확정\))?$/, "");
+  if (stripped.charAt(stripped.length - 1) !== ")") return "";
+  var inner = stripped.substring(openIdx + 2, stripped.length - 1);
+  return inner === "미응답" ? "" : inner;
+}
+
+function extractStructuredFromFormatted_(q, rawText) {
+  var items = q.response_items || [];
+  var s = String(rawText == null ? "" : rawText).trim();
+  if (!items.length || !s) return items.map(function () { return ""; });
+  var segs = s.split(" / ");
+  if (segs.length !== items.length) {
+    return answerParts_(s);
+  }
+  return items.map(function (item, idx) {
+    var seg = String(segs[idx] || "").trim();
+    var prefix = String(item.label || "답 " + (idx + 1)) + " ";
+    if (seg.indexOf(prefix) === 0) {
+      seg = seg.substring(prefix.length).trim();
+    }
+    if (!seg || seg === "미응답") return "";
+    if (q.type === "matching") {
+      var colonIdx = seg.indexOf(": ");
+      if (colonIdx > 0) {
+        var optList = (item.choices && item.choices.length) ? item.choices : (q.choices || []);
+        var optText = seg.substring(colonIdx + 2).trim();
+        var optIdx = optList.map(function (v) { return String(v).normalize("NFKC").trim().toLowerCase(); }).indexOf(optText.normalize("NFKC").toLowerCase());
+        if (optIdx >= 0) return String(optIdx + 1);
+        return optText;
+      }
+    }
+    return seg;
+  });
+}
+
+function extractRowAnswersForRegrade_(exam, headers, row) {
+  var oldReview = null;
+  var hasReviewCell = headers.some(function (h, ci) {
+    return /^_검토JSON\d+$/.test(String(h)) && String(row[ci] || "").trim() !== "";
+  });
+  if (hasReviewCell) {
+    try { oldReview = readReviewRecord_(headers, row); } catch (ignore) {}
+  }
+
+  var oldResp = null;
+  var respIdx = headers.indexOf("_응답JSON");
+  if (respIdx >= 0 && String(row[respIdx] || "").trim()) {
+    try { oldResp = JSON.parse(String(row[respIdx])); } catch (ignore) {}
+  }
+
+  var origAnswers = null;
+  var origIdx = headers.indexOf("_원본답안JSON");
+  if (origIdx >= 0 && String(row[origIdx] || "").trim()) {
+    try {
+      var parsedOrig = JSON.parse(String(row[origIdx]));
+      if (parsedOrig && typeof parsedOrig === "object" && !Array.isArray(parsedOrig)) {
+        origAnswers = parsedOrig;
+      }
+    } catch (ignore) {}
+  }
+
+  var respByNum = {};
+  if (oldResp && Array.isArray(oldResp.details)) {
+    oldResp.details.forEach(function (d) {
+      if (d && d.num != null) respByNum[String(d.num)] = d;
+    });
+  }
+  var reviewByNum = {};
+  if (oldReview && Array.isArray(oldReview.details)) {
+    oldReview.details.forEach(function (d) {
+      if (d && d.num != null) reviewByNum[String(d.num)] = d;
+    });
+  }
+
+  var answers = {};
+  var hasAnySource = Boolean(origAnswers || oldResp || oldReview);
+  var qs = exam.questions || [];
+  for (var i = 0; i < qs.length; i++) {
+    var q = qs[i];
+    var key = String(q.num);
+    if (origAnswers && Object.prototype.hasOwnProperty.call(origAnswers, key)) {
+      answers[key] = origAnswers[key];
+      continue;
+    }
+    var detail = respByNum[key] || reviewByNum[key] || null;
+    var colIdx = headers.indexOf(key + "번");
+    var cellRaw = colIdx >= 0 ? String(row[colIdx] || "") : "";
+    if (colIdx >= 0 && cellRaw.trim()) hasAnySource = true;
+
+    var isCompoundSentence = q.type !== "sentence" && (q.response_items || []).some(function (item) { return item.type === "sentence"; });
+    if (structuredQuestion_(q) || isCompoundSentence) {
+      if (detail && Array.isArray(detail.parts)) {
+        answers[key] = detail.parts.map(function (pt) { return String(pt && pt.picked != null ? pt.picked : ""); });
+      } else {
+        var rawFmt = (detail && detail.picked != null) ? String(detail.picked) : extractPickedFromResultCell_(cellRaw);
+        answers[key] = extractStructuredFromFormatted_(q, rawFmt);
+      }
+    } else if (detail && detail.picked != null) {
+      answers[key] = String(detail.picked);
+    } else if (colIdx >= 0) {
+      answers[key] = extractPickedFromResultCell_(cellRaw);
+    } else {
+      answers[key] = "";
+    }
+  }
+
+  return {
+    hasAnySource: hasAnySource,
+    answers: answers,
+    oldReview: oldReview,
+    oldResp: oldResp
+  };
+}
+
+function regradeExamSheet_(exam) {
+  if (!exam || !exam.id) return { ok: false, error: "시험 정보가 올바르지 않습니다." };
+  var sh = findResultSheetByExamId_(exam.id);
+  if (!sh || sh.getLastRow() <= 1) {
+    return { ok: true, exam_id: exam.id, title: exam.title || "", total: 0, updated: 0, unchanged: 0, skipped: 0 };
+  }
+  var tz = Session.getScriptTimeZone();
+  var values = sh.getDataRange().getValues();
+  var headers = values[0].map(function (h) { return String(h); });
+  var qs = exam.questions || [];
+  var neededCols = ["득점", "만점", "100점환산", "채점상태"];
+  for (var qi = 0; qi < qs.length; qi++) neededCols.push(qs[qi].num + "번");
+  var hasSentence = qs.some(function (q) {
+    return q.type === "sentence" || (q.response_items || []).some(function (it) { return it.type === "sentence"; });
+  });
+  headers = ensureResultColumns_(sh, neededCols, headers);
+
+  var idIdx = headers.indexOf("_제출ID");
+  var timeIdx = headers.indexOf("제출시각");
+  var respIdx = headers.indexOf("_응답JSON");
+  var scoreColIdx = headers.indexOf("득점");
+  var possibleColIdx = headers.indexOf("만점");
+  var pctColIdx = headers.indexOf("100점환산");
+  var statusColIdx = headers.indexOf("채점상태");
+
+  var total = Math.max(0, values.length - 1);
+  var updated = 0;
+  var unchanged = 0;
+  var skipped = 0;
+
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var extracted = extractRowAnswersForRegrade_(exam, headers, row);
+    if (!extracted.hasAnySource) {
+      skipped++;
+      continue;
+    }
+
+    var newGrade = gradeSubmission_(exam, extracted.answers);
+    var oldReview = extracted.oldReview;
+    if (oldReview && Array.isArray(oldReview.details)) {
+      var oldRevMap = {};
+      oldReview.details.forEach(function (od) {
+        if (od && od.num != null) oldRevMap[String(od.num)] = od;
+      });
+      newGrade.details.forEach(function (d) {
+        var od = oldRevMap[String(d.num)];
+        if (d.review_required && od && od.review_required && od.pending === false) {
+          var preservedScore = Number(od.earned || 0);
+          if (!isFinite(preservedScore) || preservedScore < 0) preservedScore = 0;
+          if (preservedScore > d.points) preservedScore = d.points;
+          d.earned = Math.round(preservedScore * 1000000) / 1000000;
+          d.is_correct = d.earned === d.points;
+          d.pending = false;
+          d.review_comment = od.review_comment || "";
+        }
+      });
+      newGrade.pending_count = newGrade.details.filter(function (item) { return Boolean(item.pending); }).length;
+      newGrade.total_earned = Math.round(newGrade.details.reduce(function (sum, item) {
+        return sum + (item.pending ? 0 : Number(item.earned || 0));
+      }, 0) * 1000000) / 1000000;
+      if (typeof oldReview.revision === "number") {
+        newGrade.revision = oldReview.revision;
+      }
+    }
+
+    var rowSubId = idIdx >= 0 ? String(row[idIdx] || "").trim() : "";
+    var reviewRec = null;
+    if (hasSentence || newGrade.details.some(function (d) { return d.review_required; })) {
+      reviewRec = reviewRecordCells_(newGrade, rowSubId || Utilities.getUuid());
+      var revCols = Object.keys(reviewRec).filter(function (k) { return /^_검토JSON\d+$/.test(k); });
+      if (revCols.length) headers = ensureResultColumns_(sh, revCols, headers);
+    }
+
+    var newRow = row.slice();
+    while (newRow.length < headers.length) newRow.push("");
+    var oldPadded = row.slice();
+    while (oldPadded.length < headers.length) oldPadded.push("");
+
+    var pct = newGrade.total_possible > 0
+      ? Math.round((newGrade.total_earned / newGrade.total_possible) * 1000) / 10
+      : 0;
+    newRow[scoreColIdx] = newGrade.pending_count ? "미확정 (확정분 " + newGrade.total_earned + "점)" : newGrade.total_earned;
+    newRow[possibleColIdx] = newGrade.total_possible;
+    newRow[pctColIdx] = newGrade.pending_count ? "" : pct;
+    newRow[statusColIdx] = newGrade.pending_count ? "검토 대기 " + newGrade.pending_count + "문항" : "채점 완료";
+
+    newGrade.details.forEach(function (d) {
+      var ci = headers.indexOf(d.num + "번");
+      if (ci >= 0) newRow[ci] = resultQuestionCell_(d);
+    });
+
+    if (reviewRec) {
+      headers.forEach(function (h, hi) {
+        if (/^_검토JSON\d+$/.test(h)) newRow[hi] = reviewRec[h] || "";
+      });
+    }
+
+    if (respIdx >= 0) {
+      var subTime = timeIdx >= 0 ? row[timeIdx] : "";
+      var subTimeStr = (Object.prototype.toString.call(subTime) === "[object Date]")
+        ? Utilities.formatDate(subTime, tz, "yyyy-MM-dd HH:mm:ss")
+        : String(subTime || (extracted.oldResp && extracted.oldResp.submitted_at) || "");
+      var updatedResp = buildSubmitResponse_(exam, newGrade, subTimeStr, rowSubId);
+      var updatedRespStr = JSON.stringify(updatedResp);
+      if (updatedRespStr.length <= 45000) {
+        newRow[respIdx] = updatedRespStr;
+      }
+    }
+
+    var changed = false;
+    for (var ci = 0; ci < headers.length; ci++) {
+      if (String(oldPadded[ci] == null ? "" : oldPadded[ci]) !== String(newRow[ci] == null ? "" : newRow[ci])) {
+        changed = true;
+        break;
+      }
+    }
+
+    if (changed) {
+      if (reviewRec && oldReview && typeof oldReview.revision === "number") {
+        newGrade.revision = oldReview.revision + 1;
+        reviewRec = reviewRecordCells_(newGrade, rowSubId || Utilities.getUuid());
+        var bumpCols = Object.keys(reviewRec).filter(function (k) { return /^_검토JSON\d+$/.test(k); });
+        if (bumpCols.length) {
+          headers = ensureResultColumns_(sh, bumpCols, headers);
+          while (newRow.length < headers.length) newRow.push("");
+        }
+        headers.forEach(function (h, hi) {
+          if (/^_검토JSON\d+$/.test(h)) newRow[hi] = reviewRec[h] || "";
+        });
+      }
+      sh.getRange(r + 1, 1, 1, headers.length).setValues([newRow]);
+      if (rowSubId) invalidateSubmissionCache_(exam.id, rowSubId);
+      updated++;
+    } else {
+      unchanged++;
+    }
+  }
+
+  return {
+    ok: true,
+    exam_id: exam.id,
+    title: exam.title || "",
+    total: total,
+    updated: updated,
+    unchanged: unchanged,
+    skipped: skipped
+  };
+}
+
+function regradeAllExamSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName("Exams");
+  if (!sh || sh.getLastRow() <= 1) {
+    var emptySummary = { ok: true, exam_count: 0, total: 0, updated: 0, unchanged: 0, skipped: 0, exams: [] };
+    Logger.log(JSON.stringify(emptySummary));
+    return emptySummary;
+  }
+  var data = sh.getDataRange().getValues();
+  var summary = { ok: true, exam_count: 0, total: 0, updated: 0, unchanged: 0, skipped: 0, exams: [] };
+  for (var r = 1; r < data.length; r++) {
+    var chunkStart = findJsonStartCol_(data[r]);
+    if (chunkStart === -1) continue;
+    var raw = "";
+    for (var c = chunkStart; c < data[r].length; c++) {
+      if (data[r][c]) raw += String(data[r][c]);
+    }
+    try {
+      var ex = JSON.parse(raw);
+      if (!ex || !ex.id) continue;
+      if (!findResultSheetByExamId_(ex.id)) continue;
+      var res = regradeExamSheet_(ex);
+      summary.exam_count++;
+      summary.total += Number(res.total || 0);
+      summary.updated += Number(res.updated || 0);
+      summary.unchanged += Number(res.unchanged || 0);
+      summary.skipped += Number(res.skipped || 0);
+      summary.exams.push(res);
+    } catch (err) {
+      summary.exams.push({ ok: false, row: r + 1, error: String(err && err.message ? err.message : err) });
+    }
+  }
+  Logger.log(JSON.stringify(summary));
+  return summary;
 }
 
 function cleanMatchingLayout_(layout) {

@@ -518,6 +518,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
       <h2 id="resTitle" style="margin:0;color:var(--navy);font-size:1.15rem;">채점 결과</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-blue btn-sm" id="resRegradeBtn">🔄 기존 제출 재채점</button>
         <button type="button" class="btn btn-light btn-sm" id="resRefreshBtn">새로고침</button>
         <button type="button" class="btn btn-green btn-sm" id="resExcelBtn">엑셀(.xlsx) 다운로드</button>
         <button type="button" class="btn btn-light btn-sm" id="closeResBtn">닫기</button>
@@ -4841,7 +4842,7 @@ function gradingSettingsHtml(q,idx) {
       <label>허용 철자 오류 <select onchange="setTextGrading(${idx},'max_typos',this.value)"><option value="1" ${p.max_typos!==2?"selected":""}>1글자</option><option value="2" ${p.max_typos===2?"selected":""}>2글자</option></select></label>
       <label>철자 오류 시 배점의 <input type="number" min="0" max="100" step="1" value="${p.typo_credit}" onchange="setTextGrading(${idx},'typo_credit',this.value)" style="width:65px;" /> % 인정</label>
     </div>
-    <div style="font-size:.95rem;color:var(--muted);line-height:1.7;margin-top:8px;">선택한 항목만 보정하여 채점합니다.</div>
+    <div style="font-size:.95rem;color:var(--muted);line-height:1.7;margin-top:8px;">선택한 항목만 보정하여 채점합니다. 여러 항목을 적는 답안은 콤마(,), 띄어쓰기, /, .(소수점 제외) 등의 구분도 자동 인정됩니다.</div>
     <button type="button" class="btn btn-light btn-sm" style="margin-top:8px;" onclick="applyTextGradingAll(${idx})">이 기준을 모든 주관식에 적용</button>
     ${q.type==="blanks"?`<label style="display:block;margin-top:8px;"><input type="checkbox" ${q.partial_credit?"checked":""} onchange="currentExam.questions[${idx}].partial_credit=this.checked" /> 답칸별 부분 점수 (해제하면 가장 낮은 답칸 인정 비율 적용)</label>`:""}
   </details>`;
@@ -6654,6 +6655,36 @@ async function confirmSentenceReview(ri,di,button) {
 }
 
 document.getElementById("resRefreshBtn").addEventListener("click", refreshResults);
+async function regradeCurrentResults() {
+  if (!currentResExamId) return;
+  const btn = document.getElementById("resRegradeBtn");
+  const ok = confirm(
+    "기존 제출 기록의 학생 답안·제출시각·인적사항·문장형 교사 확정 점수는 그대로 두고,\n" +
+    "채점 기준(다양한 구분자 포함)에 맞춰 점수와 문항별 채점 결과만 다시 계산하여 반영할까요?"
+  );
+  if (!ok) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "재채점 중...";
+  }
+  try {
+    const res = await apiCall({ action: "regrade_exam", id: currentResExamId });
+    if (!res || !res.ok) {
+      alert((res && res.error) || "재채점에 실패했습니다.");
+      return;
+    }
+    await refreshResults();
+    alert(`재채점이 완료되었습니다.\n- 전체 ${res.total ?? 0}건 중 ${res.updated ?? 0}건 반영 (변경 없음 ${res.unchanged ?? 0}건${res.skipped ? `, 건너뜀 ${res.skipped}건` : ""})`);
+  } catch (err) {
+    alert("재채점 중 오류가 발생했습니다.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "🔄 기존 제출 재채점";
+    }
+  }
+}
+document.getElementById("resRegradeBtn").addEventListener("click", regradeCurrentResults);
 document.getElementById("resFilterGrade").addEventListener("change", renderResultsTable);
 document.getElementById("resFilterClass").addEventListener("change", renderResultsTable);
 document.getElementById("resSearchNum").addEventListener("input", renderResultsTable);
