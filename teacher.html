@@ -263,7 +263,10 @@
   .ws-page-wrap { position:relative;width:100%;background:#fff;border-radius:8px;box-shadow:0 4px 16px rgba(15,23,42,.15);overflow:hidden;container-type:inline-size;user-select:none; }
   .ws-page-img { display:block;width:100%;height:auto;pointer-events:none; }
   .ws-lines-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2; }
-  .ws-overlay-layer { position:absolute;inset:0;z-index:3; }
+  .ws-overlay-layer { position:absolute;inset:0;z-index:3;pointer-events:none; }
+  .ws-overlay-layer > * { pointer-events:auto; }
+  .ws-edge-hit { pointer-events:stroke;cursor:pointer; }
+  .ws-edge-hit:hover { opacity:.2;stroke:#ef4444; }
   .ws-slot { position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center; }
   .ws-slot-input,.ws-slot-select,.ws-slot-textarea { width:100%;height:100%;min-height:0!important;padding:1px 5px!important;font-size:clamp(11px,1.7cqi,16px)!important;font-weight:700;color:#1e3a8a;background:rgba(239,246,255,.86);border:1.5px solid rgba(37,99,235,.72);border-radius:5px;outline:none;box-sizing:border-box;line-height:1.25!important; }
   .ws-slot-textarea { resize:none;padding:3px 6px!important;line-height:1.35!important; }
@@ -278,7 +281,11 @@
   .ws-slot-gear { position:absolute;top:-11px;right:-11px;width:22px;height:22px;border-radius:999px;border:1px solid #94a3b8;background:#fff;color:#334155;font-size:12px;line-height:1;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .12s;z-index:10;box-shadow:0 2px 5px rgba(0,0,0,.15);padding:0;min-height:0!important; }
   .ws-slot:hover .ws-slot-gear,.ws-slot.is-selected .ws-slot-gear,.ws-slot-gear:focus-visible { opacity:1; }
   .ws-dot-btn { position:absolute;width:24px;height:24px;transform:translate(-50%,-50%);border-radius:999px;border:2.5px solid #2563eb;background:rgba(255,255,255,.88);cursor:pointer;z-index:6;touch-action:none;padding:0;min-height:0!important;box-shadow:0 1px 4px rgba(0,0,0,.22); }
+  .ws-dot-btn::after { content:"";position:absolute;inset:-8px; }
   .ws-dot-btn.active { background:#2563eb;box-shadow:0 0 0 5px rgba(37,99,235,.28);transform:translate(-50%,-50%) scale(1.18); }
+  .ws-dot-btn.can-connect { border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.22);animation:wsDotPulse 1.2s ease infinite; }
+  .ws-dot-btn.snap-target { background:#16a34a!important;border-color:#14532d!important;transform:translate(-50%,-50%) scale(1.28)!important;box-shadow:0 0 0 6px rgba(22,163,74,.32)!important; }
+  @keyframes wsDotPulse { 0%,100% { box-shadow:0 0 0 3px rgba(37,99,235,.18); } 50% { box-shadow:0 0 0 6px rgba(37,99,235,.34); } }
   .ws-dot-btn.connected { background:#16a34a;border-color:#15803d; }
   .ws-match-bar { position:absolute;z-index:9;display:flex;gap:4px;align-items:center;background:rgba(255,255,255,.94);border:1px solid #93c5fd;border-radius:8px;padding:3px 6px;box-shadow:0 2px 8px rgba(15,23,42,.12); }
   .ws-match-bar button { border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;min-height:0!important;color:var(--navy); }
@@ -5059,7 +5066,9 @@ function setMatchingStageCount(idx,value) {
     member.matching_layout.sources=member.matching_layout.sources?.slice(0,1) || [];member.matching_layout.targets=member.matching_layout.targets?.slice(0,count) || [];
     for(let stage=count;stage<30;stage++)teacherMatchingModes.delete(`${qi}-${stage}`);
   });
-  teacherMatchingGesture=null;teacherMatchingSelected=null;teacherChainGesture=null;teacherChainSelected=null;renderEditorQuestions();refreshTeacherMatching();updatePreviewAnswerSummary();
+  teacherMatchingGesture=null;teacherMatchingSelected=null;teacherChainGesture=null;teacherChainSelected=null;
+  if(currentExam?.mode==="worksheet_overlay" && typeof wsFindMatchingGroupByQIdx==="function"){const grp=wsFindMatchingGroupByQIdx(idx);if(grp)wsSyncMatchingOverlayTargets(grp);}
+  renderEditorQuestions();refreshTeacherMatching();updatePreviewAnswerSummary();
 }
 function setMatchingStageOptions(idx,row,text) {
   const q=currentExam.questions[idx],labels=String(text).split('|').map((s)=>s.trim()).filter(Boolean);
@@ -5072,7 +5081,9 @@ function setMatchingStageOptions(idx,row,text) {
     values[row]=selected && labels.includes(selected)?String(labels.indexOf(selected)+1):"";
     if(positions)member.matching_layout.targets[row]=labels.map(label=>positions[oldLabels.indexOf(label)] || null);
     member.answer=JSON.stringify(values);delete member.answer_source;
-  });renderEditorQuestions();refreshTeacherMatching();
+  });
+  if(currentExam?.mode==="worksheet_overlay" && typeof wsFindMatchingGroupByQIdx==="function"){const grp=wsFindMatchingGroupByQIdx(idx);if(grp)wsSyncMatchingOverlayTargets(grp);}
+  renderEditorQuestions();refreshTeacherMatching();
 }
 function setResponseItemType(idx,row,type) {
   if(!["short","sentence","choice","ox"].includes(type))return;
@@ -5445,6 +5456,319 @@ function wsMatchingGroups() {
   return groups;
 }
 
+function wsFindMatchingGroupByQIdx(qIdx) {
+  return wsMatchingGroups().find((g) => g.qIndices.includes(qIdx)) || null;
+}
+
+function wsDefaultStageLabels(stageIdx, count) {
+  const ko = ["ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ", "가"];
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (stageIdx === 1) out.push(i < 26 ? String.fromCharCode(97 + i) : `b${i + 1}`);
+    else if (stageIdx === 2) out.push(ko[i] || `자${i + 1}`);
+    else if (stageIdx >= 3) out.push(i < 26 ? String.fromCharCode(65 + i) : `A${i + 1}`);
+    else out.push(String(i + 1));
+  }
+  return out;
+}
+
+function wsSyncMatchingOverlayTargets(grp) {
+  if (!grp || !grp.questions.length) return;
+  const firstQ = grp.questions[0];
+  if (!firstQ.overlay) firstQ.overlay = { slots: [], matching: { page: grp.page || 1, source: { x: 14, y: 20 }, targets: [] } };
+  if (!firstQ.overlay.matching) firstQ.overlay.matching = { page: grp.page || 1, source: { x: 14, y: 20 }, targets: [] };
+  const oldTargets = firstQ.overlay.matching.targets || [];
+  const stageCount = Math.max(1, (firstQ.response_items || []).length || 1);
+  const srcYs = grp.questions.map((m) => m.overlay?.matching?.source?.y).filter(Number.isFinite);
+  const baseY = srcYs.length ? Math.min(...srcYs) : 20;
+  const stepY = srcYs.length >= 2 ? Math.max(5, Math.min(14, (Math.max(...srcYs) - baseY) / (srcYs.length - 1))) : 8.5;
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  firstQ.overlay.matching.targets = Array.from({ length: stageCount }, (_, st) => {
+    const optCount = Math.max(2, (firstQ.response_items?.[st]?.choices?.length) || (st === 0 ? firstQ.choices?.length : 0) || 3);
+    const prevSt = Array.isArray(oldTargets[st]) ? oldTargets[st].filter(Boolean) : [];
+    const usesSplit = prevSt.some((p) => Number.isFinite(p.outX) && Number.isFinite(p.outY));
+    const colXs = prevSt.map((p) => p.x).filter(Number.isFinite);
+    const colX = colXs.length ? colXs[0] : Math.min(90, round2(36 + st * Math.min(26, 54 / Math.max(1, stageCount))));
+    return Array.from({ length: optCount }, (__, ti) => {
+      if (prevSt[ti]) {
+        const cloned = { ...prevSt[ti] };
+        if (st === stageCount - 1) { delete cloned.outX; delete cloned.outY; }
+        return cloned;
+      }
+      const prevPt = prevSt[prevSt.length - 1];
+      const y = prevPt
+        ? Math.min(94, round2(prevPt.y + (ti - (prevSt.length - 1)) * stepY))
+        : Math.min(94, round2(baseY + ti * stepY));
+      const pt = { x: colX, y };
+      if (usesSplit && st < stageCount - 1) {
+        pt.outX = Math.min(97, round2(colX + 6));
+        pt.outY = y;
+      }
+      return pt;
+    });
+  });
+
+  grp.questions.forEach((m, mi) => {
+    if (mi > 0 && m.overlay?.matching) m.overlay.matching.targets = [];
+    m.overlay = cleanOverlayLayout(m.overlay);
+  });
+}
+
+function wsSetMatchingSourceCount(qIdx, targetCount) {
+  const count = Math.max(1, Math.min(10, Math.round(Number(targetCount) || 1)));
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp || !currentExam) return;
+  const cur = grp.questions.length;
+  if (count === cur) return;
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  if (count > cur) {
+    const firstQ = grp.questions[0];
+    const insertAt = grp.qIndices[grp.qIndices.length - 1] + 1;
+    const srcPts = grp.questions.map((m) => m.overlay?.matching?.source).filter(Boolean);
+    const lastSrc = srcPts[srcPts.length - 1] || { x: 14, y: 20 };
+    const stepY = srcPts.length >= 2 ? Math.max(4, Math.min(15, (lastSrc.y - srcPts[0].y) / (srcPts.length - 1))) : 8.5;
+    let maxNum = currentExam.questions.reduce((m, item) => Math.max(m, Number(item.num) || 0), 0);
+    const newItems = [];
+    for (let k = cur; k < count; k++) {
+      maxNum += 1;
+      const clone = JSON.parse(JSON.stringify(firstQ));
+      clone.num = maxNum;
+      clone.source_label = String(maxNum);
+      clone.prompt = `${maxNum}번 문항`;
+      clone.answer = JSON.stringify((clone.response_items || []).map(() => ""));
+      delete clone.answer_source;
+      clone.overlay = cleanOverlayLayout({
+        slots: [],
+        matching: {
+          page: grp.page || 1,
+          source: { x: lastSrc.x, y: Math.min(94, round2(lastSrc.y + (k - cur + 1) * stepY)) },
+          targets: [],
+        },
+      });
+      prepareQuestion(clone, false);
+      newItems.push(clone);
+    }
+    currentExam.questions.splice(insertAt, 0, ...newItems);
+    wsStatusNote = `시작점(문항) ${count}개로 설정됨`;
+  } else {
+    const toRemove = cur - count;
+    if (currentExam.questions.length - toRemove < 1) {
+      alert("시험지에 최소 1문항 이상 있어야 합니다.");
+      return;
+    }
+    const startIdx = grp.qIndices[grp.qIndices.length - toRemove];
+    currentExam.questions.splice(startIdx, toRemove);
+    if (selectedWsSlot && selectedWsSlot.qIdx >= startIdx) {
+      selectedWsSlot = { qIdx: Math.max(0, startIdx - 1), kind: "source", slotIdx: 0, stage: 0, itemIdx: 0 };
+    }
+    wsStatusNote = `시작점(문항) ${count}개로 조정됨`;
+  }
+  renderEditorQuestions();
+}
+
+function wsSetMatchingStageCountWs(qIdx, stageCount) {
+  const count = Math.max(1, Math.min(5, Math.round(Number(stageCount) || 1)));
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  grp.questions.forEach((member) => {
+    const values = responseValues(member);
+    const items = Array.from({ length: count }, (_, i) => {
+      const existing = member.response_items?.[i];
+      if (existing) {
+        const opts = matchingOptions(member, existing);
+        return { ...existing, choices: [...opts.choices], choice_labels: opts.choices.map((__, n) => optionLabel(opts, n)) };
+      }
+      const labels = wsDefaultStageLabels(i, 3);
+      return { label: `${i + 1}단`, choices: [...labels], choice_labels: [...labels] };
+    });
+    if (count === 1) {
+      member.choices = [...items[0].choices];
+      member.choice_labels = [...items[0].choice_labels];
+      delete items[0].choices;
+      delete items[0].choice_labels;
+    }
+    member.response_items = items;
+    member.answer = JSON.stringify(items.map((_, i) => values[i] || ""));
+    delete member.answer_source;
+    if (!member.matching_layout?.chain) member.matching_layout = { chain: true, direction: "horizontal", sources: [], targets: [] };
+    member.matching_layout.targets = (member.matching_layout.targets || []).slice(0, count);
+  });
+  wsSyncMatchingOverlayTargets(grp);
+  wsStatusNote = `연결 단수 ${count}단으로 설정됨`;
+  renderEditorQuestions();
+}
+
+function wsSetMatchingStageDotCount(qIdx, stageIdx, dotCount) {
+  const count = Math.max(2, Math.min(15, Math.round(Number(dotCount) || 3)));
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  const firstQ = grp.questions[0];
+  if (stageIdx < 0 || stageIdx >= (firstQ.response_items || []).length) return;
+  grp.questions.forEach((member) => {
+    const item = member.response_items[stageIdx];
+    const prevOpts = matchingOptions(member, item);
+    const prevChoices = prevOpts.choices || [];
+    const prevLabels = prevChoices.map((_, i) => optionLabel(prevOpts, i));
+    const defaults = wsDefaultStageLabels(stageIdx, count);
+    const nextChoices = [];
+    const nextLabels = [];
+    for (let i = 0; i < count; i++) {
+      nextChoices.push(prevChoices[i] || defaults[i] || String(i + 1));
+      const candidateLabel = prevLabels[i] || defaults[i] || String(i + 1);
+      nextLabels.push(nextLabels.includes(candidateLabel) ? (defaults[i] || String(i + 1)) : candidateLabel);
+    }
+    if (member.response_items.length === 1 && stageIdx === 0 && !item.choices?.length) {
+      member.choices = [...nextChoices];
+      member.choice_labels = [...nextLabels];
+    } else {
+      item.choices = [...nextChoices];
+      item.choice_labels = [...nextLabels];
+      if (stageIdx === 0) {
+        member.choices = [...nextChoices];
+        member.choice_labels = [...nextLabels];
+      }
+    }
+    const vals = responseValues(member);
+    if (Number(vals[stageIdx]) > count) vals[stageIdx] = "";
+    member.answer = JSON.stringify(member.response_items.map((_, i) => vals[i] || ""));
+    delete member.answer_source;
+  });
+  wsSyncMatchingOverlayTargets(grp);
+  wsStatusNote = `${stageIdx + 1}단 점 개수를 ${count}개로 설정됨`;
+  renderEditorQuestions();
+}
+
+function wsToggleMatchingSplitDots(qIdx, split) {
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  const targets = grp.questions[0].overlay?.matching?.targets || [];
+  const round2 = (v) => Math.round(v * 100) / 100;
+  for (let st = 0; st < targets.length - 1; st++) {
+    (targets[st] || []).forEach((pt) => {
+      if (!pt) return;
+      if (split) {
+        pt.outX = Math.min(97, round2((pt.x || 50) + 5.5));
+        pt.outY = pt.y;
+      } else {
+        delete pt.outX;
+        delete pt.outY;
+      }
+    });
+  }
+  grp.questions[0].overlay = cleanOverlayLayout(grp.questions[0].overlay);
+  wsStatusNote = split ? "중간 단 입·출 점 분리됨" : "중간 단 단일 점으로 통일됨";
+  renderEditorQuestions();
+}
+
+function wsArrangeMatchingGroup(qIdx, direction = "horizontal") {
+  const grp = wsFindMatchingGroupByQIdx(qIdx);
+  if (!grp) return;
+  wsSyncMatchingOverlayTargets(grp);
+  const firstQ = grp.questions[0];
+  const targets = firstQ.overlay?.matching?.targets || [];
+  const allPts = [
+    ...grp.questions.map((m) => m.overlay?.matching?.source).filter(Boolean),
+    ...targets.flat().filter(Boolean),
+  ];
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const xs = allPts.map((p) => p.x).filter(Number.isFinite);
+  const ys = allPts.map((p) => p.y).filter(Number.isFinite);
+  let minX = xs.length ? Math.min(...xs) : 16;
+  let maxX = xs.length ? Math.max(...xs) : 82;
+  let minY = ys.length ? Math.min(...ys) : 20;
+  let maxY = ys.length ? Math.max(...ys) : 72;
+  if (maxX - minX < 28) { minX = Math.max(8, minX); maxX = Math.min(90, minX + 52); }
+  if (maxY - minY < 24) { minY = Math.max(10, minY); maxY = Math.min(88, minY + 42); }
+  const totalCols = 1 + targets.length;
+  const distribute = (idx, len, lo, hi) => len <= 1 ? round2((lo + hi) / 2) : round2(lo + ((hi - lo) * idx) / (len - 1));
+
+  if (direction === "vertical") {
+    const rowY0 = minY;
+    grp.questions.forEach((m, ri) => {
+      if (!m.overlay?.matching?.source) return;
+      m.overlay.matching.source.x = distribute(ri, grp.questions.length, minX, maxX);
+      m.overlay.matching.source.y = rowY0;
+    });
+    targets.forEach((stTargets, st) => {
+      const yPos = distribute(st + 1, totalCols, minY, maxY);
+      (stTargets || []).forEach((pt, ti) => {
+        if (!pt) return;
+        pt.x = distribute(ti, stTargets.length, minX, maxX);
+        pt.y = yPos;
+        if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+          pt.outX = pt.x;
+          pt.outY = Math.min(96, round2(yPos + 4));
+        }
+      });
+    });
+  } else {
+    const colX0 = minX;
+    grp.questions.forEach((m, ri) => {
+      if (!m.overlay?.matching?.source) return;
+      m.overlay.matching.source.x = colX0;
+      m.overlay.matching.source.y = distribute(ri, grp.questions.length, minY, maxY);
+    });
+    targets.forEach((stTargets, st) => {
+      const xPos = distribute(st + 1, totalCols, minX, maxX);
+      (stTargets || []).forEach((pt, ti) => {
+        if (!pt) return;
+        pt.x = xPos;
+        pt.y = distribute(ti, stTargets.length, minY, maxY);
+        if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+          pt.outX = Math.min(96, round2(xPos + 5.5));
+          pt.outY = pt.y;
+        }
+      });
+    });
+  }
+  firstQ.overlay = cleanOverlayLayout(firstQ.overlay);
+  wsStatusNote = direction === "vertical" ? "선 잇기 세로 정렬 완료" : "선 잇기 가로 정렬 완료";
+  renderEditorQuestions();
+}
+
+function wsAddMatchingGroupOnWorksheet() {
+  if (!currentExam) return;
+  const maxNum = currentExam.questions.reduce((m, q) => Math.max(m, Number(q.num) || 0), 0);
+  const selQ = Number.isInteger(selectedWsSlot?.qIdx) ? currentExam.questions[selectedWsSlot.qIdx] : null;
+  const page = selQ?.overlay?.slots?.[selectedWsSlot?.slotIdx ?? 0]?.page || selQ?.overlay?.matching?.page || 1;
+  const baseChoices = ["1", "2", "3"];
+  const firstIdx = currentExam.questions.length;
+  for (let i = 0; i < 3; i++) {
+    const num = maxNum + i + 1;
+    const q = {
+      num,
+      source_label: String(num),
+      type: "matching",
+      multi: false,
+      prompt: `${num}번 선 잇기`,
+      passage: "",
+      choices: [...baseChoices],
+      choice_labels: [...baseChoices],
+      response_items: [{ label: "1단" }],
+      images: [],
+      answer: JSON.stringify([""]),
+      points: 1,
+      explain: "",
+      overlay: cleanOverlayLayout({
+        slots: [],
+        matching: {
+          page,
+          source: { x: 20, y: 24 + i * 11 },
+          targets: i === 0 ? [baseChoices.map((_, ti) => ({ x: 64, y: 24 + ti * 11 }))] : [],
+        },
+      }),
+    };
+    prepareQuestion(q, false);
+    currentExam.questions.push(q);
+  }
+  worksheetSubMode = "layout";
+  selectedWsSlot = { qIdx: firstIdx, kind: "source", slotIdx: 0, stage: 0, itemIdx: 0 };
+  wsStatusNote = `${maxNum + 1}~${maxNum + 3}번 선 잇기 그룹 추가됨`;
+  renderEditorQuestions();
+}
+
 function syncWsJumpPills() {
   if (!currentExam) return;
   currentExam.questions.forEach((q, idx) => {
@@ -5642,6 +5966,12 @@ function wsDeleteSelectedQuestion(qIdx) {
   const q = currentExam.questions[qIdx];
   if (!q) return;
   if (!confirm(`${q.source_label || q.num}번 문항을 시험지에서 삭제할까요?`)) return;
+  if (q.type === "matching" && (q.overlay?.matching?.targets?.length)) {
+    const grp = wsFindMatchingGroupByQIdx(qIdx);
+    if (grp && grp.qIndices[0] === qIdx && grp.questions[1]?.overlay?.matching) {
+      grp.questions[1].overlay.matching.targets = q.overlay.matching.targets;
+    }
+  }
   currentExam.questions.splice(qIdx, 1);
   wsMultiSelected = [];
   const nextIdx = Math.min(qIdx, currentExam.questions.length - 1);
@@ -5979,13 +6309,19 @@ function wsLayoutBarHtml() {
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
       ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
       <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>
       <div class="ws-shortcut-hint">단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
   }
   const sIdx = selectedWsSlot.slotIdx ?? 0;
   const slot = selectedWsSlot.kind === "slot" ? q.overlay?.slots?.[sIdx] : null;
   const activePage = slot?.page || q.overlay?.matching?.page || 1;
-  const label = slot ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}` : `${q.source_label || q.num}번 · 연결점`;
+  const matchGrp = q.type === "matching" ? wsFindMatchingGroupByQIdx(idx) : null;
+  const label = slot
+    ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}`
+    : matchGrp
+      ? `선 잇기 (${matchGrp.questions.map((m) => m.source_label || m.num).join("·")}번)`
+      : `${q.source_label || q.num}번 · 연결점`;
   const multiHtml = q.type === "choice"
     ? `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;"><input type="checkbox" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked);renderEditorQuestions()" style="width:18px;height:18px;" /> 복수정답</label>`
     : "";
@@ -6004,6 +6340,23 @@ function wsLayoutBarHtml() {
         <label>세로간격 <input type="number" min="0" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" /></label>
       </span>`;
     }
+  } else if (matchGrp) {
+    const firstM = matchGrp.questions[0];
+    const stCount = Math.max(1, (firstM.response_items || []).length || 1);
+    const targets = firstM.overlay?.matching?.targets || [];
+    const hasSplit = targets.slice(0, -1).some((arr) => (arr || []).some((pt) => Number.isFinite(pt?.outX) && Number.isFinite(pt?.outY)));
+    const stageDotsInputs = Array.from({ length: stCount }, (_, st) => {
+      const cnt = (firstM.response_items?.[st]?.choices?.length) || (st === 0 ? firstM.choices?.length : 0) || 3;
+      return `<label>${st + 1}단 <input type="number" min="2" max="15" value="${cnt}" onchange="wsSetMatchingStageDotCount(${idx},${st},this.value)" />점</label>`;
+    }).join("");
+    choiceMatrixHtml = `<span class="ws-choice-grid-controls">
+      <label>시작(문항) <input type="number" min="1" max="10" value="${matchGrp.questions.length}" onchange="wsSetMatchingSourceCount(${idx},this.value)" />개</label>
+      <label>단수 <input type="number" min="1" max="5" value="${stCount}" onchange="wsSetMatchingStageCountWs(${idx},this.value)" />단</label>
+      ${stageDotsInputs}
+      ${stCount >= 2 ? `<label style="display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" ${hasSplit ? "checked" : ""} onchange="wsToggleMatchingSplitDots(${idx},this.checked)" style="width:15px;height:15px;" /> 입·출 분리</label>` : ""}
+      <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'horizontal')">↔ 가로정렬</button>
+      <button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 7px;" onclick="wsArrangeMatchingGroup(${idx},'vertical')">↕ 세로정렬</button>
+    </span>`;
   }
   const multiAlignHtml = wsMultiSelected.length >= 2
     ? `<span class="ws-align-group">
@@ -6032,6 +6385,7 @@ function wsLayoutBarHtml() {
     <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 세부 설정</button>
     <button type="button" class="btn btn-red btn-sm" onclick="wsDeleteSelectedQuestion(${idx})">🗑 문항 삭제</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
+    <button type="button" class="btn btn-light btn-sm" onclick="wsAddMatchingGroupOnWorksheet()">＋ 새 선잇기</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 재검출</button>
     <div class="ws-shortcut-hint">${wsStatusNote ? `<strong style="color:var(--blue);margin-right:8px;">${escapeHtml(wsStatusNote)}</strong>` : ""}단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
 }
@@ -6288,10 +6642,47 @@ function wsTeacherSetText(qIdx, partIdx, val, el) {
   updateReviewSummary();
 }
 
+function wsFindNearestTeacherMatchTarget(grp, d) {
+  if (!grp || !d) return null;
+  const targets = grp.questions[0]?.overlay?.matching?.targets || [];
+  const candidates = [];
+  grp.questions.forEach((q, r) => {
+    const s = q.overlay?.matching?.source;
+    if (s) candidates.push({ col: 0, idx: r, x: s.x, y: s.y, domId: `ws-dot-${grp.qIndices[r]}-source-0-0` });
+  });
+  targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+    if (!pt) return;
+    candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y, domId: `ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-in` });
+    if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+      candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY, domId: `ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-out` });
+    }
+  }));
+  let best = null, bestDist = 5.8;
+  for (const c of candidates) {
+    if (Math.abs(c.col - d.col) !== 1) continue;
+    const dist = Math.hypot(c.x - d.x, c.y - d.y);
+    if (dist < bestDist) { bestDist = dist; best = c; }
+  }
+  return best;
+}
+
+function wsTeacherDisconnectEdge(groupIdx, stage, from) {
+  const grp = wsMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+  if (!chain.state.edges[stage] || !(from in chain.state.edges[stage])) return;
+  delete chain.state.edges[stage][from];
+  wsMatchActive = null;
+  wsTeacherCommitMatch(grp, chain);
+}
+
 function syncWsTeacherMatchingSvg(pageNum) {
   const svg = document.getElementById(`ws-teacher-svg-${pageNum}`);
   if (!svg) return;
   const groups = wsMatchingGroups().filter((g) => g.page === pageNum);
+  if (typeof document?.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-dot-btn.snap-target").forEach((el) => el.classList.remove("snap-target"));
+  }
   let paths = "";
   groups.forEach((grp) => {
     const firstQ = grp.questions[0];
@@ -6319,6 +6710,9 @@ function syncWsTeacherMatchingSvg(pageNum) {
         if (!a || !b) return;
         const color = nodeColor(st, from);
         paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="${color}" stroke-width="3.5" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" />`;
+        if (worksheetSubMode === "answer") {
+          paths += `<path class="ws-edge-hit" d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="transparent" stroke-width="18" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" onclick="wsTeacherDisconnectEdge(${grp.groupIdx},${st},${from})"><title>클릭하여 이 선 지우기</title></path>`;
+        }
       });
     });
     if (wsMatchDrag && wsMatchDrag.groupIdx === grp.groupIdx && wsMatchDrag.moved) {
@@ -6329,7 +6723,13 @@ function syncWsTeacherMatchingSvg(pageNum) {
         const pt = targets[d.col - 1]?.[d.idx];
         a = pt ? (d.role === "out" && Number.isFinite(pt.outX) ? { x: pt.outX, y: pt.outY } : { x: pt.x, y: pt.y }) : null;
       }
-      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${d.x * 10} ${d.y * 10}" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 5" fill="none" vector-effect="non-scaling-stroke" />`;
+      const snap = wsFindNearestTeacherMatchTarget(grp, d);
+      const endX = snap ? snap.x : d.x;
+      const endY = snap ? snap.y : d.y;
+      if (snap && typeof document?.getElementById === "function") {
+        document.getElementById(snap.domId)?.classList?.add("snap-target");
+      }
+      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${endX * 10} ${endY * 10}" stroke="${snap ? "#16a34a" : "#2563eb"}" stroke-width="${snap ? 3.5 : 3}" stroke-dasharray="${snap ? "" : "6 5"}" fill="none" vector-effect="non-scaling-stroke" />`;
     }
   });
   svg.innerHTML = paths;
@@ -6370,12 +6770,16 @@ function wsTeacherDotClick(groupIdx, col, idx, pageNum, role = "") {
     return;
   }
   if (wsMatchActive.col === col && wsMatchActive.idx === idx) {
+    syncWsTeacherDotUi(grp);
     return;
   }
   if (Math.abs(wsMatchActive.col - col) === 1) {
     const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+    const rightCol = Math.max(wsMatchActive.col, col);
+    const rightIdx = wsMatchActive.col < col ? idx : wsMatchActive.idx;
     if (matchingChainConnect(chain, { col: wsMatchActive.col, index: wsMatchActive.idx }, { col, index: idx })) {
-      wsMatchActive = null;
+      const canContinue = rightCol < chain.columns.length - 1 && !Number.isInteger(chain.state.edges[rightCol]?.[rightIdx]);
+      wsMatchActive = canContinue ? { groupIdx, col: rightCol, idx: rightIdx, role: "out" } : null;
       wsTeacherCommitMatch(grp, chain);
       return;
     }
@@ -6385,10 +6789,32 @@ function wsTeacherDotClick(groupIdx, col, idx, pageNum, role = "") {
 }
 
 function syncWsTeacherDotUi(grp) {
+  if (typeof document?.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-dot-btn.can-connect").forEach((el) => el.classList.remove("can-connect"));
+  }
   grp.questions.forEach((q, r) => {
     const el = document.getElementById(`ws-dot-${grp.qIndices[r]}-source-0-0`);
-    if (el) el.classList.toggle("active", Boolean(wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 0 && wsMatchActive.idx === r));
+    if (el) {
+      el.classList.toggle("active", Boolean(wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 0 && wsMatchActive.idx === r));
+      if (wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === 1) el.classList.add("can-connect");
+    }
   });
+  const targets = grp.questions[0]?.overlay?.matching?.targets || [];
+  targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+    if (!pt) return;
+    const inEl = document.getElementById(`ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-in`);
+    const outEl = document.getElementById(`ws-mdot-${grp.groupIdx}-${st + 1}-${ti}-out`);
+    const isAct = Boolean(wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && wsMatchActive.col === st + 1 && wsMatchActive.idx === ti);
+    const isConnectable = Boolean(wsMatchActive && wsMatchActive.groupIdx === grp.groupIdx && Math.abs(wsMatchActive.col - (st + 1)) === 1);
+    if (inEl) {
+      inEl.classList.toggle("active", isAct);
+      inEl.classList.toggle("can-connect", isConnectable);
+    }
+    if (outEl) {
+      outEl.classList.toggle("active", isAct);
+      outEl.classList.toggle("can-connect", isConnectable);
+    }
+  }));
 }
 
 function wsTeacherClearRow(groupIdx, rIdx) {
@@ -6585,8 +7011,41 @@ function wsApplyLayoutDragMove(event) {
       wsRenderGuides(d.pageNum, guides);
     }
   } else {
-    const nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
-    const ny = round2(Math.max(1, Math.min(99, d.origY + dyPct)));
+    let nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
+    let ny = round2(Math.max(1, Math.min(99, d.origY + dyPct)));
+    let guides = axisGuides;
+    if (wsSnapEnabled) {
+      const dotXCands = [];
+      const dotYCands = [];
+      const grp = wsFindMatchingGroupByQIdx(d.qIdx);
+      (grp ? [grp] : []).forEach((g) => {
+        g.questions.forEach((mq, mr) => {
+          const ms = mq.overlay?.matching?.source;
+          if (ms && !(d.kind === "source" && g.qIndices[mr] === d.qIdx)) {
+            dotXCands.push(ms.x); dotYCands.push(ms.y);
+          }
+        });
+        (g.questions[0]?.overlay?.matching?.targets || []).forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+          if (!pt) return;
+          if (!(d.kind === "target" && st === d.stage && ti === d.itemIdx)) {
+            dotXCands.push(pt.x); dotYCands.push(pt.y);
+          }
+          if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY) && !(d.kind === "out" && st === d.stage && ti === d.itemIdx)) {
+            dotXCands.push(pt.outX); dotYCands.push(pt.outY);
+          }
+        }));
+      });
+      if (!lockAxisX && dotXCands.length) {
+        let bestDx = 0.9, snapX = null;
+        for (const cx of dotXCands) { if (Math.abs(cx - nx) < Math.abs(bestDx)) { bestDx = cx - nx; snapX = cx; } }
+        if (snapX !== null) { nx = snapX; guides.push({ axis: "x", pos: snapX }); }
+      }
+      if (!lockAxisY && dotYCands.length) {
+        let bestDy = 0.9, snapY = null;
+        for (const cy of dotYCands) { if (Math.abs(cy - ny) < Math.abs(bestDy)) { bestDy = cy - ny; snapY = cy; } }
+        if (snapY !== null) { ny = snapY; guides.push({ axis: "y", pos: snapY }); }
+      }
+    }
     if (d.kind === "source" && q.overlay?.matching?.source) {
       q.overlay.matching.source.x = nx; q.overlay.matching.source.y = ny;
     } else if (d.kind === "target" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
@@ -6596,6 +7055,7 @@ function wsApplyLayoutDragMove(event) {
     }
     const el = document.getElementById(`ws-dot-${d.qIdx}-${d.kind}-${d.stage}-${d.itemIdx}`);
     if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
+    wsRenderGuides(d.pageNum, guides);
     syncWsTeacherMatchingSvg(d.pageNum);
   }
 }
@@ -6648,16 +7108,14 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
             candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y });
             if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY });
           }));
-          let best = null, bestDist = 4.5;
-          for (const c of candidates) {
-            if (Math.abs(c.col - d.col) !== 1) continue;
-            const dist = Math.hypot(c.x - dropX, c.y - dropY);
-            if (dist < bestDist) { bestDist = dist; best = c; }
-          }
+          const best = wsFindNearestTeacherMatchTarget(grp, { col: d.col, x: dropX, y: dropY });
           if (best) {
             const chain = matchingChainData(grp.questions, (item) => responseValues(item));
+            const rightCol = Math.max(d.col, best.col);
+            const rightIdx = d.col < best.col ? best.idx : d.idx;
             if (matchingChainConnect(chain, { col: d.col, index: d.idx }, { col: best.col, index: best.idx })) {
-              wsMatchActive = null;
+              const canContinue = rightCol < chain.columns.length - 1 && !Number.isInteger(chain.state.edges[rightCol]?.[rightIdx]);
+              wsMatchActive = canContinue ? { groupIdx: d.groupIdx, col: rightCol, idx: rightIdx, role: "out" } : null;
               wsTeacherCommitMatch(grp, chain);
               return;
             }

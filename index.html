@@ -352,7 +352,10 @@
   .ws-page-wrap { position:relative;width:100%;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 4px 16px rgba(15,23,42,.1);overflow:hidden;margin-bottom:16px;container-type:inline-size;user-select:none;-webkit-user-select:none; }
   .ws-page-img { display:block;width:100%;height:auto;pointer-events:none; }
   .ws-lines-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2; }
-  .ws-overlay-layer { position:absolute;inset:0;z-index:3; }
+  .ws-overlay-layer { position:absolute;inset:0;z-index:3;pointer-events:none; }
+  .ws-overlay-layer > * { pointer-events:auto; }
+  .ws-edge-hit { pointer-events:stroke;cursor:pointer; }
+  .ws-edge-hit:hover { opacity:.22;stroke:#ef4444; }
   .ws-slot { position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center; }
   #examBody .ws-slot-input,#examBody .ws-slot-select,#examBody .ws-slot-textarea { width:100%;height:100%;min-height:0;padding:1px 5px;font-size:clamp(11px,1.75cqi,16px);font-weight:700;color:#1e3a8a;background:rgba(239,246,255,.88);border:1.5px solid rgba(37,99,235,.72);border-radius:5px;outline:none;box-sizing:border-box;font-family:inherit;line-height:1.25;margin:0; }
   #examBody .ws-slot-textarea { resize:none;padding:3px 6px;line-height:1.35; }
@@ -367,6 +370,9 @@
   .ws-dot-btn { position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:999px;border:2.5px solid #2563eb;background:rgba(255,255,255,.9);cursor:pointer;z-index:6;touch-action:none;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.22); }
   .ws-dot-btn::after { content:"";position:absolute;inset:-10px; }
   .ws-dot-btn.active { background:#2563eb;box-shadow:0 0 0 5px rgba(37,99,235,.28);transform:translate(-50%,-50%) scale(1.18); }
+  .ws-dot-btn.can-connect { border-color:#2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.22);animation:wsDotPulse 1.2s ease infinite; }
+  .ws-dot-btn.snap-target { background:#16a34a!important;border-color:#14532d!important;transform:translate(-50%,-50%) scale(1.28)!important;box-shadow:0 0 0 6px rgba(22,163,74,.32)!important; }
+  @keyframes wsDotPulse { 0%,100% { box-shadow:0 0 0 3px rgba(37,99,235,.18); } 50% { box-shadow:0 0 0 6px rgba(37,99,235,.34); } }
   .ws-dot-btn.connected { background:#16a34a;border-color:#15803d; }
   .ws-match-bar { position:absolute;z-index:9;display:flex;gap:4px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.95);border:1px solid #93c5fd;border-radius:8px;padding:3px 7px;box-shadow:0 2px 8px rgba(15,23,42,.12); }
   .ws-match-bar button { border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;color:var(--navy);font-family:inherit; }
@@ -1517,10 +1523,48 @@ function wsStudentSetText(qNum, partIdx, val, el) {
   if (el?.classList) el.classList.toggle("has-val", Boolean(String(val).trim()));
 }
 
+function wsFindNearestStudentMatchTarget(grp, d) {
+  if (!grp || !d) return null;
+  const targets = grp.questions[0]?.overlay?.matching?.targets || [];
+  const candidates = [];
+  grp.questions.forEach((q, r) => {
+    const s = q.overlay?.matching?.source;
+    if (s) candidates.push({ col: 0, idx: r, x: s.x, y: s.y, domId: `ws-stu-src-${q.num}` });
+  });
+  targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+    if (!pt) return;
+    candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y, domId: `ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-in` });
+    if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) {
+      candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY, domId: `ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-out` });
+    }
+  }));
+  let best = null, bestDist = 5.8;
+  for (const c of candidates) {
+    if (Math.abs(c.col - d.col) !== 1) continue;
+    const dist = Math.hypot(c.x - d.x, c.y - d.y);
+    if (dist < bestDist) { bestDist = dist; best = c; }
+  }
+  return best;
+}
+
+function wsStudentDisconnectEdge(groupIdx, stage, from) {
+  if (examSubmitted) return;
+  const grp = wsStudentMatchingGroups().find((g) => g.groupIdx === groupIdx);
+  if (!grp) return;
+  const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+  if (!chain.state.edges[stage] || !(from in chain.state.edges[stage])) return;
+  delete chain.state.edges[stage][from];
+  wsStuMatchActive = null;
+  wsStudentCommitMatch(grp, chain);
+}
+
 function syncWsStudentMatchingSvg(pageNum) {
   const svg = document.getElementById(`ws-stu-svg-${pageNum}`);
   if (!svg) return;
   const groups = wsStudentMatchingGroups().filter((g) => g.page === pageNum);
+  if (typeof document?.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-dot-btn.snap-target").forEach((el) => el.classList.remove("snap-target"));
+  }
   let paths = "";
   groups.forEach((grp) => {
     const firstQ = grp.questions[0];
@@ -1548,6 +1592,9 @@ function syncWsStudentMatchingSvg(pageNum) {
         if (!a || !b) return;
         const color = nodeColor(st, from);
         paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="${color}" stroke-width="3.5" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" />`;
+        if (!examSubmitted) {
+          paths += `<path class="ws-edge-hit" d="M ${a.x * 10} ${a.y * 10} L ${b.x * 10} ${b.y * 10}" stroke="transparent" stroke-width="18" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke" onclick="wsStudentDisconnectEdge(${grp.groupIdx},${st},${from})"><title>클릭하여 이 선 지우기</title></path>`;
+        }
       });
     });
     if (wsStuMatchDrag && wsStuMatchDrag.groupIdx === grp.groupIdx && wsStuMatchDrag.moved) {
@@ -1558,7 +1605,13 @@ function syncWsStudentMatchingSvg(pageNum) {
         const pt = targets[d.col - 1]?.[d.idx];
         a = pt ? (d.role === "out" && Number.isFinite(pt.outX) ? { x: pt.outX, y: pt.outY } : { x: pt.x, y: pt.y }) : null;
       }
-      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${d.x * 10} ${d.y * 10}" stroke="#2563eb" stroke-width="3" stroke-dasharray="6 5" fill="none" vector-effect="non-scaling-stroke" />`;
+      const snap = wsFindNearestStudentMatchTarget(grp, d);
+      const endX = snap ? snap.x : d.x;
+      const endY = snap ? snap.y : d.y;
+      if (snap && typeof document?.getElementById === "function") {
+        document.getElementById(snap.domId)?.classList?.add?.("snap-target");
+      }
+      if (a) paths += `<path d="M ${a.x * 10} ${a.y * 10} L ${endX * 10} ${endY * 10}" stroke="${snap ? "#16a34a" : "#2563eb"}" stroke-width="${snap ? 3.5 : 3}" stroke-dasharray="${snap ? "" : "6 5"}" fill="none" vector-effect="non-scaling-stroke" />`;
     }
   });
   svg.innerHTML = paths;
@@ -1570,7 +1623,8 @@ function wsStudentCommitMatch(grp, chain) {
   });
   updateProgress();
   saveExamDraft();
-  renderQuestions();
+  renderQuestions(true);
+  if (wsStuMatchActive) syncWsStudentDotUi(grp);
 }
 
 function wsStudentDotDown(event, groupIdx, col, idx, pageNum, role = "") {
@@ -1599,12 +1653,16 @@ function wsStudentDotClick(groupIdx, col, idx, pageNum, role = "") {
     return;
   }
   if (wsStuMatchActive.col === col && wsStuMatchActive.idx === idx) {
-    return; // Never erase on re-tap
+    syncWsStudentDotUi(grp);
+    return;
   }
   if (Math.abs(wsStuMatchActive.col - col) === 1) {
     const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+    const rightCol = Math.max(wsStuMatchActive.col, col);
+    const rightIdx = wsStuMatchActive.col < col ? idx : wsStuMatchActive.idx;
     if (matchingChainConnect(chain, { col: wsStuMatchActive.col, index: wsStuMatchActive.idx }, { col, index: idx })) {
-      wsStuMatchActive = null;
+      const canContinue = rightCol < chain.columns.length - 1 && !Number.isInteger(chain.state.edges[rightCol]?.[rightIdx]);
+      wsStuMatchActive = canContinue ? { groupIdx, col: rightCol, idx: rightIdx, role: "out" } : null;
       wsStudentCommitMatch(grp, chain);
       return;
     }
@@ -1614,10 +1672,32 @@ function wsStudentDotClick(groupIdx, col, idx, pageNum, role = "") {
 }
 
 function syncWsStudentDotUi(grp) {
+  if (typeof document?.querySelectorAll === "function") {
+    document.querySelectorAll(".ws-dot-btn.can-connect").forEach((el) => el.classList.remove("can-connect"));
+  }
   grp.questions.forEach((q, r) => {
     const el = document.getElementById(`ws-stu-src-${q.num}`);
-    if (el?.classList) el.classList.toggle("active", Boolean(wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 && wsStuMatchActive.idx === r));
+    if (el?.classList) {
+      el.classList.toggle("active", Boolean(wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 && wsStuMatchActive.idx === r));
+      if (wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 1) el.classList.add("can-connect");
+    }
   });
+  const targets = grp.questions[0]?.overlay?.matching?.targets || [];
+  targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
+    if (!pt) return;
+    const inEl = document.getElementById(`ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-in`);
+    const outEl = document.getElementById(`ws-stu-mdot-${grp.groupIdx}-${st + 1}-${ti}-out`);
+    const isAct = Boolean(wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === st + 1 && wsStuMatchActive.idx === ti);
+    const isConnectable = Boolean(wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && Math.abs(wsStuMatchActive.col - (st + 1)) === 1);
+    if (inEl?.classList) {
+      inEl.classList.toggle("active", isAct);
+      inEl.classList.toggle("can-connect", isConnectable);
+    }
+    if (outEl?.classList) {
+      outEl.classList.toggle("active", isAct);
+      outEl.classList.toggle("can-connect", isConnectable);
+    }
+  }));
 }
 
 function wsStudentClearRow(groupIdx, rIdx) {
@@ -1670,27 +1750,14 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
         const rect = wrap.getBoundingClientRect();
         const dropX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * 100;
         const dropY = ((event.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-        const targets = grp.questions[0].overlay?.matching?.targets || [];
-        const candidates = [];
-        grp.questions.forEach((q, r) => {
-          const s = q.overlay?.matching?.source;
-          if (s) candidates.push({ col: 0, idx: r, x: s.x, y: s.y });
-        });
-        targets.forEach((stTargets, st) => (stTargets || []).forEach((pt, ti) => {
-          if (!pt) return;
-          candidates.push({ col: st + 1, idx: ti, x: pt.x, y: pt.y });
-          if (Number.isFinite(pt.outX) && Number.isFinite(pt.outY)) candidates.push({ col: st + 1, idx: ti, x: pt.outX, y: pt.outY });
-        }));
-        let best = null, bestDist = 4.8;
-        for (const c of candidates) {
-          if (Math.abs(c.col - d.col) !== 1) continue;
-          const dist = Math.hypot(c.x - dropX, c.y - dropY);
-          if (dist < bestDist) { bestDist = dist; best = c; }
-        }
+        const best = wsFindNearestStudentMatchTarget(grp, { col: d.col, x: dropX, y: dropY });
         if (best) {
           const chain = matchingChainData(grp.questions, (item) => readResponseParts(answers[String(item.num)]));
+          const rightCol = Math.max(d.col, best.col);
+          const rightIdx = d.col < best.col ? best.idx : d.idx;
           if (matchingChainConnect(chain, { col: d.col, index: d.idx }, { col: best.col, index: best.idx })) {
-            wsStuMatchActive = null;
+            const canContinue = rightCol < chain.columns.length - 1 && !Number.isInteger(chain.state.edges[rightCol]?.[rightIdx]);
+            wsStuMatchActive = canContinue ? { groupIdx: d.groupIdx, col: rightCol, idx: rightIdx, role: "out" } : null;
             wsStudentCommitMatch(grp, chain);
             return;
           }
@@ -1787,7 +1854,7 @@ function renderWorksheetOverlayQuestions(body) {
         const minX = Math.max(2, Math.min(...allPts.map((p) => p.x)));
         const activeStudent = wsStuMatchActive && wsStuMatchActive.groupIdx === grp.groupIdx && wsStuMatchActive.col === 0 ? grp.questions[wsStuMatchActive.idx] : null;
         layerHtml += `<div class="ws-match-bar" style="left:${minX}%;top:${minY}%;">
-          ${activeStudent ? `<button type="button" onclick="wsStudentClearRow(${grp.groupIdx},${wsStuMatchActive.idx})">${escapeHtml(activeStudent.num)}번 지우기</button>` : `<span style="font-size:11px;font-weight:700;color:var(--muted);">점을 눌러 선 잇기</span>`}
+          ${activeStudent ? `<button type="button" onclick="wsStudentClearRow(${grp.groupIdx},${wsStuMatchActive.idx})">${escapeHtml(activeStudent.num)}번 지우기</button>` : `<span style="font-size:11px;font-weight:700;color:var(--muted);">점을 끌거나 눌러 선 잇기 · 선 클릭 시 지워짐</span>`}
           <button type="button" onclick="wsStudentClearGroup(${grp.groupIdx})">모두 지우기</button>
         </div>`;
       }
@@ -2099,10 +2166,11 @@ async function init() {
   }
 }
 
-function renderQuestions() {
+function renderQuestions(keepMatchActive = false) {
   const body = document.getElementById("examBody");
   matchingBoards.clear();matchingActive=null;matchingDrag=null;
-  wsStuMatchActive=null;wsStuMatchDrag=null;
+  if (!keepMatchActive) wsStuMatchActive=null;
+  wsStuMatchDrag=null;
   renderedCardGroups=[];
   body.innerHTML="";
   if (EXAM.mode === "worksheet_overlay" && EXAM.page_images && EXAM.page_images.length) {
