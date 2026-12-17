@@ -289,6 +289,14 @@
   .ws-resize-handle { position:absolute;right:-6px;bottom:-6px;width:16px;height:16px;border-radius:4px;background:#ea580c;border:2px solid #fff;cursor:nwse-resize;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.3); }
   .ws-dot-edit { position:absolute;transform:translate(-50%,-50%);min-width:28px;height:26px;padding:0 5px;border-radius:999px;border:2px solid #fff;background:#7c3aed;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:move;touch-action:none;z-index:8;box-shadow:0 2px 6px rgba(0,0,0,.28);white-space:nowrap; }
   .ws-dot-edit.selected { background:#ea580c;transform:translate(-50%,-50%) scale(1.12);z-index:10; }
+  .ws-guides-svg { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12; }
+  .ws-slot-edit.group-selected { border-style:solid;border-color:#2563eb;background:rgba(37,99,235,.22);z-index:7;box-shadow:0 0 0 2px rgba(37,99,235,.25); }
+  .ws-slot-edit.multi-selected { border-style:solid;border-color:#9333ea;background:rgba(147,51,234,.18);z-index:8;box-shadow:0 0 0 2px rgba(147,51,234,.28); }
+  .ws-slot-edit.clone-dragging { cursor:copy; }
+  .ws-choice-grid-controls { display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;padding:3px 8px;background:#fff;border:1px solid #93c5fd;border-radius:8px;font-size:.82rem; }
+  .ws-choice-grid-controls input[type="number"] { width:54px;min-height:30px;padding:2px 5px;font-size:.82rem;border:1px solid var(--border);border-radius:6px; }
+  .ws-align-group { display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;padding-left:6px;border-left:1px solid #bfdbfe; }
+  .ws-shortcut-hint { font-size:.76rem;color:var(--muted);width:100%;margin-top:2px; }
   .ws-pulse { animation:wsPulse 1s ease; }
   @keyframes wsPulse { 0% { box-shadow:0 0 0 0 rgba(37,99,235,.7); } 70% { box-shadow:0 0 0 12px rgba(37,99,235,0); } 100% { box-shadow:0 0 0 0 rgba(37,99,235,0); } }
 
@@ -1027,7 +1035,17 @@ function cleanOverlayLayout(overlay) {
     };
   }
   if (!slots.length && !matching) return null;
-  return { slots, matching };
+  const res = { slots, matching };
+  if (overlay.choice_grid && typeof overlay.choice_grid === "object") {
+    res.choice_grid = {
+      rows: Math.max(1, Math.min(10, Math.round(Number(overlay.choice_grid.rows) || 1))),
+      cols: Math.max(1, Math.min(10, Math.round(Number(overlay.choice_grid.cols) || 5))),
+      gapX: clamp(overlay.choice_grid.gapX, 0, 40, 4),
+      gapY: clamp(overlay.choice_grid.gapY, 0, 40, 2.5),
+      free_move: overlay.choice_grid.free_move === true,
+    };
+  }
+  return res;
 }
 
 function svgToAnalysisCanvas(svgStr, maxWidth = 880) {
@@ -5381,6 +5399,10 @@ let wsMatchDrag = null;
 let wsEditDrag = null;
 let wsSuppressClickUntil = 0;
 let slotSettingsIdx = null;
+let wsMultiSelected = [];
+let wsClipboard = null;
+let wsSnapEnabled = true;
+let wsStatusNote = "";
 const wsColors = ["#2563eb","#c2410c","#15803d","#9333ea","#be123c","#0e7490"];
 
 function onEditorModeChange(newMode) {
@@ -5435,16 +5457,490 @@ function syncWsJumpPills() {
   });
 }
 
+function wsIsChoiceGroupLocked(q) {
+  return Boolean(q && q.type === "choice" && !q.overlay?.choice_grid?.free_move);
+}
+
+function wsInferChoiceGrid(q) {
+  if (q?.overlay?.choice_grid && typeof q.overlay.choice_grid === "object") {
+    return {
+      rows: Math.max(1, Math.min(10, Math.round(Number(q.overlay.choice_grid.rows) || 1))),
+      cols: Math.max(1, Math.min(10, Math.round(Number(q.overlay.choice_grid.cols) || 5))),
+      gapX: Math.max(0, Math.min(40, Number(q.overlay.choice_grid.gapX ?? 4))),
+      gapY: Math.max(0, Math.min(40, Number(q.overlay.choice_grid.gapY ?? 2.5))),
+      free_move: q.overlay.choice_grid.free_move === true,
+    };
+  }
+  const slots = (q?.overlay?.slots || []).filter((s) => s.kind === "choice");
+  const n = Math.max(2, slots.length || (q?.choices || []).length || 5);
+  if (!slots.length) return { rows: 1, cols: Math.min(10, n), gapX: 4, gapY: 2.5, free_move: false };
+  const rowBands = [];
+  slots.slice().sort((a, b) => a.y - b.y).forEach((s) => {
+    const band = rowBands.find((rb) => Math.abs(rb.y - s.y) <= Math.max(2.5, s.h * 0.8));
+    if (band) band.items.push(s);
+    else rowBands.push({ y: s.y, items: [s] });
+  });
+  const rows = Math.max(1, Math.min(10, rowBands.length));
+  const cols = Math.max(1, Math.min(10, Math.ceil(n / rows)));
+  const hGaps = [];
+  rowBands.forEach((rb) => {
+    const sorted = rb.items.slice().sort((a, b) => a.x - b.x);
+    for (let i = 1; i < sorted.length; i++) {
+      hGaps.push(Math.max(0, sorted[i].x - (sorted[i - 1].x + sorted[i - 1].w)));
+    }
+  });
+  const vGaps = [];
+  for (let i = 1; i < rowBands.length; i++) {
+    const prevY = rowBands[i - 1].items[0]?.y ?? 0;
+    const prevH = rowBands[i - 1].items[0]?.h ?? 2.5;
+    vGaps.push(Math.max(0, (rowBands[i].items[0]?.y ?? prevY) - (prevY + prevH)));
+  }
+  const avg = (arr, fb) => arr.length ? Math.round((arr.reduce((s, v) => s + v, 0) / arr.length) * 100) / 100 : fb;
+  return {
+    rows,
+    cols,
+    gapX: Math.max(0, Math.min(30, avg(hGaps, 4))),
+    gapY: Math.max(0, Math.min(30, avg(vGaps, 2.5))),
+    free_move: false,
+  };
+}
+
+function wsEnsureChoiceGrid(q) {
+  if (!q || q.type !== "choice") return null;
+  if (!q.overlay || typeof q.overlay !== "object") q.overlay = { slots: [], matching: null };
+  if (!q.overlay.choice_grid) q.overlay.choice_grid = wsInferChoiceGrid(q);
+  return q.overlay.choice_grid;
+}
+
+function wsSyncChoiceChoices(q, targetCount) {
+  const count = Math.max(2, Math.min(10, Math.round(Number(targetCount) || 5)));
+  const prev = Array.isArray(q.choices) ? q.choices.slice() : [];
+  const next = [];
+  for (let i = 0; i < count; i++) {
+    next.push(prev[i] || CIRCLED[i] || String(i + 1));
+  }
+  q.choices = next;
+  if (Array.isArray(q.choice_labels)) {
+    while (q.choice_labels.length < count) q.choice_labels.push(CIRCLED[q.choice_labels.length] || String(q.choice_labels.length + 1));
+    q.choice_labels.length = count;
+  }
+  const kept = String(q.answer || "").split(",").map((s) => s.trim()).filter((v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= count;
+  });
+  q.answer = kept.join(",");
+}
+
+function wsApplyChoiceGridLayout(qIdx, options = {}) {
+  const q = currentExam?.questions[qIdx];
+  if (!q || q.type !== "choice") return;
+  const g = wsEnsureChoiceGrid(q);
+  const round2 = (v) => Math.round(v * 100) / 100;
+  if (options.rows != null) g.rows = Math.max(1, Math.min(10, Math.round(Number(options.rows) || 1)));
+  if (options.cols != null) g.cols = Math.max(1, Math.min(10, Math.round(Number(options.cols) || 1)));
+  if (options.gapX != null) g.gapX = Math.max(0, Math.min(40, round2(Number(options.gapX) || 0)));
+  if (options.gapY != null) g.gapY = Math.max(0, Math.min(40, round2(Number(options.gapY) || 0)));
+
+  let targetCount = (q.choices || []).length || 5;
+  if (options.count != null) {
+    targetCount = Math.max(2, Math.min(10, Math.round(Number(options.count) || targetCount)));
+    if (g.rows * g.cols < targetCount) g.cols = Math.min(10, Math.ceil(targetCount / g.rows));
+  } else if ((options.rows != null || options.cols != null) && !options.keepCount) {
+    targetCount = Math.max(2, Math.min(10, g.rows * g.cols));
+  }
+  wsSyncChoiceChoices(q, targetCount);
+
+  const prevSlots = (q.overlay?.slots || []).slice().sort((a, b) => (a.option ?? 0) - (b.option ?? 0));
+  const first = prevSlots[0] || { page: 1, x: 14, y: 20, w: 3.2, h: 2.6 };
+  const page = options.page ?? first.page ?? 1;
+  const w = Math.max(1.5, Math.min(45, round2(options.w ?? first.w ?? 3.2)));
+  const h = Math.max(1.5, Math.min(45, round2(options.h ?? first.h ?? 2.6)));
+  const originX = round2(Math.max(0, Math.min(99 - w, options.originX ?? first.x ?? 14)));
+  const originY = round2(Math.max(0, Math.min(99 - h, options.originY ?? first.y ?? 20)));
+
+  const newSlots = [];
+  for (let i = 0; i < targetCount; i++) {
+    const r = Math.floor(i / g.cols);
+    const c = i % g.cols;
+    newSlots.push({
+      page,
+      x: round2(Math.max(0, Math.min(99 - w, originX + c * (w + g.gapX)))),
+      y: round2(Math.max(0, Math.min(99 - h, originY + r * (h + g.gapY)))),
+      w,
+      h,
+      kind: "choice",
+      part: 0,
+      option: i,
+    });
+  }
+  q.overlay = cleanOverlayLayout({ slots: newSlots, matching: null, choice_grid: g });
+  selectedWsSlot = { qIdx, kind: "slot", slotIdx: Math.min(selectedWsSlot?.slotIdx ?? 0, Math.max(0, newSlots.length - 1)) };
+  if (options.render !== false) renderEditorQuestions();
+}
+
+function wsSetChoiceFreeMove(qIdx, enabled, realign = false) {
+  const q = currentExam?.questions[qIdx];
+  if (!q || q.type !== "choice") return;
+  const g = wsEnsureChoiceGrid(q);
+  g.free_move = Boolean(enabled);
+  if (!g.free_move && realign) {
+    wsApplyChoiceGridLayout(qIdx, { keepCount: true, render: false });
+  }
+  const bar = document.getElementById("wsLayoutBar");
+  if (bar && worksheetSubMode === "layout") bar.innerHTML = wsLayoutBarHtml();
+  if (realign) renderEditorQuestions();
+}
+
+function wsAnswerQuickActionsHtml() {
+  const idx = selectedWsSlot?.qIdx;
+  const q = Number.isInteger(idx) ? currentExam?.questions?.[idx] : null;
+  if (!q) return "";
+  const label = escapeHtml(q.source_label || q.num);
+  return `<button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="openSlotSettingsModal(${idx})">⚙ ${label}번 설정</button>
+    <button type="button" class="btn btn-red btn-sm" style="min-height:38px;padding:4px 10px;" onclick="wsDeleteSelectedQuestion(${idx})">🗑 ${label}번 삭제</button>`;
+}
+
+function wsSyncMultiSelectionDom() {
+  if (typeof document?.querySelectorAll !== "function") return;
+  document.querySelectorAll(".ws-slot.is-selected,.ws-slot-edit.selected,.ws-slot-edit.group-selected,.ws-slot-edit.multi-selected,.ws-dot-edit.selected")
+    .forEach((el) => el.classList.remove("is-selected", "selected", "group-selected", "multi-selected"));
+  if (!selectedWsSlot) return;
+  const { qIdx, kind, slotIdx, stage, itemIdx } = selectedWsSlot;
+  const target = document.getElementById(kind === "slot" ? `ws-slot-${qIdx}-${slotIdx}` : `ws-dot-${qIdx}-${kind}-${stage ?? 0}-${itemIdx ?? 0}`);
+  if (target) target.classList.add(worksheetSubMode === "layout" ? "selected" : "is-selected");
+  if (worksheetSubMode === "layout" && kind === "slot") {
+    const q = currentExam?.questions?.[qIdx];
+    if (wsIsChoiceGroupLocked(q)) {
+      (q.overlay?.slots || []).forEach((_, si) => {
+        if (si === slotIdx) return;
+        document.getElementById(`ws-slot-${qIdx}-${si}`)?.classList.add("group-selected");
+      });
+    }
+    wsMultiSelected.forEach((m) => {
+      document.getElementById(`ws-slot-${m.qIdx}-${m.slotIdx}`)?.classList.add("multi-selected");
+    });
+  }
+}
+
 function wsSelectSlot(qIdx, kind = "slot", slotIdx = 0, extra = {}) {
   selectedWsSlot = { qIdx, kind, slotIdx, ...extra };
+  if (!extra.keepMulti) wsMultiSelected = [];
   syncWsJumpPills();
   const bar = document.getElementById("wsLayoutBar");
   if (bar && worksheetSubMode === "layout") bar.innerHTML = wsLayoutBarHtml();
-  if (typeof document.querySelectorAll === "function") {
-    document.querySelectorAll(".ws-slot.is-selected,.ws-slot-edit.selected,.ws-dot-edit.selected").forEach((el) => el.classList.remove("is-selected", "selected"));
-    const target = document.getElementById(kind === "slot" ? `ws-slot-${qIdx}-${slotIdx}` : `ws-dot-${qIdx}-${kind}-${extra.stage ?? 0}-${extra.itemIdx ?? 0}`);
-    if (target) target.classList.add(worksheetSubMode === "layout" ? "selected" : "is-selected");
+  const quick = document.getElementById("wsAnswerQuickActions");
+  if (quick && worksheetSubMode === "answer") quick.innerHTML = wsAnswerQuickActionsHtml();
+  wsSyncMultiSelectionDom();
+}
+
+function wsDeleteSelectedQuestion(qIdx) {
+  if (!currentExam?.questions?.length) return;
+  if (currentExam.questions.length <= 1) {
+    alert("최소 1문항 이상 있어야 합니다.");
+    return;
   }
+  const q = currentExam.questions[qIdx];
+  if (!q) return;
+  if (!confirm(`${q.source_label || q.num}번 문항을 시험지에서 삭제할까요?`)) return;
+  currentExam.questions.splice(qIdx, 1);
+  wsMultiSelected = [];
+  const nextIdx = Math.min(qIdx, currentExam.questions.length - 1);
+  const nextQ = currentExam.questions[nextIdx];
+  selectedWsSlot = nextQ ? { qIdx: nextIdx, kind: nextQ.type === "matching" ? "source" : "slot", slotIdx: 0 } : null;
+  wsStatusNote = "문항이 삭제되었습니다.";
+  renderEditorQuestions();
+}
+
+function wsClearGuides(pageNum = null) {
+  if (typeof document === "undefined") return;
+  if (pageNum != null) {
+    const svg = document.getElementById(`ws-guide-svg-${pageNum}`);
+    if (svg) svg.innerHTML = "";
+    return;
+  }
+  document.querySelectorAll?.(".ws-guides-svg")?.forEach((svg) => { svg.innerHTML = ""; });
+}
+
+function wsRenderGuides(pageNum, lines) {
+  if (typeof document === "undefined") return;
+  const svg = document.getElementById(`ws-guide-svg-${pageNum}`);
+  if (!svg) return;
+  svg.innerHTML = (lines || []).map((ln) => ln.axis === "x"
+    ? `<line x1="${ln.pos * 10}" y1="0" x2="${ln.pos * 10}" y2="1000" stroke="#ec4899" stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />`
+    : `<line x1="0" y1="${ln.pos * 10}" x2="1000" y2="${ln.pos * 10}" stroke="#ec4899" stroke-width="1.6" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />`
+  ).join("");
+}
+
+function wsComputeSmartSnap(pageNum, box, excludeQIdx, excludeSlotSet = null, lockX = false, lockY = false) {
+  const th = 0.85;
+  const xCands = [];
+  const yCands = [];
+  (currentExam?.questions || []).forEach((oq, qi) => {
+    (oq.overlay?.slots || []).forEach((os, si) => {
+      if ((os.page || 1) !== pageNum) return;
+      if (qi === excludeQIdx && (!excludeSlotSet || excludeSlotSet.has(si))) return;
+      xCands.push(os.x, os.x + os.w / 2, os.x + os.w);
+      yCands.push(os.y, os.y + os.h / 2, os.y + os.h);
+    });
+  });
+
+  let x = box.x, y = box.y;
+  const guides = [];
+  if (!lockX && xCands.length) {
+    let bestDx = th, bestGuideX = null;
+    for (const cx of xCands) {
+      for (const anchorX of [box.x, box.x + box.w / 2, box.x + box.w]) {
+        const diff = cx - anchorX;
+        if (Math.abs(diff) < Math.abs(bestDx)) { bestDx = diff; bestGuideX = cx; }
+      }
+    }
+    if (bestGuideX !== null) {
+      x = Math.max(0, Math.min(100 - box.w, box.x + bestDx));
+      guides.push({ axis: "x", pos: bestGuideX });
+    }
+  }
+  if (!lockY && yCands.length) {
+    let bestDy = th, bestGuideY = null;
+    for (const cy of yCands) {
+      for (const anchorY of [box.y, box.y + box.h / 2, box.y + box.h]) {
+        const diff = cy - anchorY;
+        if (Math.abs(diff) < Math.abs(bestDy)) { bestDy = diff; bestGuideY = cy; }
+      }
+    }
+    if (bestGuideY !== null) {
+      y = Math.max(0, Math.min(100 - box.h, box.y + bestDy));
+      guides.push({ axis: "y", pos: bestGuideY });
+    }
+  }
+  return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, guides };
+}
+
+function wsMoveUnitSlots(unit, dx, dy) {
+  const round2 = (v) => Math.round(v * 100) / 100;
+  unit.slots.forEach((s) => {
+    s.x = round2(Math.max(0, Math.min(100 - s.w, s.x + dx)));
+    s.y = round2(Math.max(0, Math.min(100 - s.h, s.y + dy)));
+  });
+}
+
+function wsAutoAlignPage(pageNum = null) {
+  if (!currentExam?.questions?.length) return;
+  const selQ = Number.isInteger(selectedWsSlot?.qIdx) ? currentExam.questions[selectedWsSlot.qIdx] : null;
+  const targetPage = pageNum || selQ?.overlay?.slots?.[selectedWsSlot?.slotIdx ?? 0]?.page || 1;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const units = [];
+  currentExam.questions.forEach((q, qIdx) => {
+    const slots = (q.overlay?.slots || []).filter((s) => (s.page || 1) === targetPage);
+    if (!slots.length) return;
+    if (wsIsChoiceGroupLocked(q)) {
+      const sorted = slots.slice().sort((a, b) => (a.option ?? 0) - (b.option ?? 0));
+      units.push({ qIdx, q, anchor: sorted[0], slots });
+    } else {
+      slots.forEach((s) => units.push({ qIdx, q, anchor: s, slots: [s] }));
+    }
+  });
+  if (units.length < 2) {
+    wsStatusNote = "정렬할 칸이 2개 이상 필요합니다.";
+    renderEditorQuestions();
+    return;
+  }
+
+  // Cluster similar X positions (±3%) to align columns vertically.
+  const xClusters = [];
+  units.slice().sort((a, b) => a.anchor.x - b.anchor.x).forEach((u) => {
+    const cl = xClusters.find((c) => Math.abs(c.ref - u.anchor.x) <= 3);
+    if (cl) cl.items.push(u);
+    else xClusters.push({ ref: u.anchor.x, items: [u] });
+  });
+  xClusters.forEach((cl) => {
+    if (cl.items.length < 2) return;
+    const xs = cl.items.map((u) => u.anchor.x).sort((a, b) => a - b);
+    const targetX = xs[Math.floor(xs.length / 2)];
+    cl.items.forEach((u) => {
+      const dx = round2(targetX - u.anchor.x);
+      if (dx) wsMoveUnitSlots(u, dx, 0);
+    });
+  });
+
+  // Cluster similar Y positions (±2.5%) to align rows horizontally.
+  const yClusters = [];
+  units.slice().sort((a, b) => a.anchor.y - b.anchor.y).forEach((u) => {
+    const cl = yClusters.find((c) => Math.abs(c.ref - u.anchor.y) <= 2.5);
+    if (cl) cl.items.push(u);
+    else yClusters.push({ ref: u.anchor.y, items: [u] });
+  });
+  yClusters.forEach((cl) => {
+    if (cl.items.length < 2) return;
+    const ys = cl.items.map((u) => u.anchor.y).sort((a, b) => a - b);
+    const targetY = ys[Math.floor(ys.length / 2)];
+    cl.items.forEach((u) => {
+      const dy = round2(targetY - u.anchor.y);
+      if (dy) wsMoveUnitSlots(u, 0, dy);
+    });
+  });
+
+  wsStatusNote = `${targetPage}쪽 자동 가로·세로 정렬 완료 (${units.length}개 항목)`;
+  renderEditorQuestions();
+}
+
+function wsAlignSelected(mode) {
+  if (!currentExam || wsMultiSelected.length < 2) return;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const seenUnit = new Set();
+  const units = [];
+  wsMultiSelected.forEach(({ qIdx, slotIdx }) => {
+    const q = currentExam.questions[qIdx];
+    const slot = q?.overlay?.slots?.[slotIdx];
+    if (!slot) return;
+    if (wsIsChoiceGroupLocked(q)) {
+      const key = `grp-${qIdx}`;
+      if (seenUnit.has(key)) return;
+      seenUnit.add(key);
+      units.push({ qIdx, q, anchor: q.overlay.slots[0], slots: q.overlay.slots, isChoiceGrp: true });
+    } else {
+      const key = `slot-${qIdx}-${slotIdx}`;
+      if (seenUnit.has(key)) return;
+      seenUnit.add(key);
+      units.push({ qIdx, q, anchor: slot, slots: [slot], isChoiceGrp: false });
+    }
+  });
+  if (units.length < 2) return;
+
+  if (mode === "left") {
+    const minX = Math.min(...units.map((u) => u.anchor.x));
+    units.forEach((u) => wsMoveUnitSlots(u, round2(minX - u.anchor.x), 0));
+  } else if (mode === "top") {
+    const minY = Math.min(...units.map((u) => u.anchor.y));
+    units.forEach((u) => wsMoveUnitSlots(u, 0, round2(minY - u.anchor.y)));
+  } else if (mode === "distV" && units.length >= 3) {
+    const sorted = units.slice().sort((a, b) => a.anchor.y - b.anchor.y);
+    const firstY = sorted[0].anchor.y;
+    const lastY = sorted[sorted.length - 1].anchor.y;
+    const step = (lastY - firstY) / (sorted.length - 1);
+    sorted.forEach((u, i) => wsMoveUnitSlots(u, 0, round2((firstY + step * i) - u.anchor.y)));
+  } else if (mode === "distH" && units.length >= 3) {
+    const sorted = units.slice().sort((a, b) => a.anchor.x - b.anchor.x);
+    const firstX = sorted[0].anchor.x;
+    const lastX = sorted[sorted.length - 1].anchor.x;
+    const step = (lastX - firstX) / (sorted.length - 1);
+    sorted.forEach((u, i) => wsMoveUnitSlots(u, round2((firstX + step * i) - u.anchor.x), 0));
+  } else if (mode === "sameSize") {
+    const refQ = currentExam.questions[selectedWsSlot?.qIdx];
+    const refSlot = refQ?.overlay?.slots?.[selectedWsSlot?.slotIdx ?? 0] || units[0].anchor;
+    units.forEach((u) => {
+      if (u.isChoiceGrp) {
+        wsApplyChoiceGridLayout(u.qIdx, { w: refSlot.w, h: refSlot.h, keepCount: true, render: false });
+      } else {
+        u.slots.forEach((s) => {
+          s.w = round2(Math.min(100 - s.x, refSlot.w));
+          s.h = round2(Math.min(100 - s.y, refSlot.h));
+        });
+      }
+    });
+  }
+  wsStatusNote = "선택 항목 정렬 적용됨";
+  renderEditorQuestions();
+}
+
+function wsCloneQuestionTemplate(srcQIdx, dxPct = 0, dyPct = 0, templateObj = null) {
+  if (!currentExam) return -1;
+  const source = templateObj || currentExam.questions[srcQIdx];
+  if (!source) return -1;
+  const copy = JSON.parse(JSON.stringify(source));
+  const maxNum = currentExam.questions.reduce((m, q) => Math.max(m, Number(q.num) || 0), 0);
+  const nextNum = maxNum + 1;
+  copy.num = nextNum;
+  copy.source_label = String(nextNum);
+  copy.prompt = copy.type === "choice" || copy.type === "short" ? `${nextNum}번 문항` : copy.prompt;
+  if (isStructuredQuestion(copy)) {
+    copy.answer = JSON.stringify((copy.response_items || []).map(() => ""));
+  } else {
+    copy.answer = "";
+  }
+  delete copy.answer_source;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  if (copy.overlay?.slots?.length) {
+    copy.overlay.slots.forEach((s) => {
+      s.x = round2(Math.max(0, Math.min(100 - s.w, s.x + dxPct)));
+      s.y = round2(Math.max(0, Math.min(100 - s.h, s.y + dyPct)));
+    });
+  }
+  if (copy.overlay?.matching?.source) {
+    copy.overlay.matching.source.x = round2(Math.max(1, Math.min(99, copy.overlay.matching.source.x + dxPct)));
+    copy.overlay.matching.source.y = round2(Math.max(1, Math.min(99, copy.overlay.matching.source.y + dyPct)));
+  }
+  prepareQuestion(copy, false);
+  currentExam.questions.push(copy);
+  return currentExam.questions.length - 1;
+}
+
+function wsCopySelected() {
+  const idx = selectedWsSlot?.qIdx;
+  const q = Number.isInteger(idx) ? currentExam?.questions?.[idx] : null;
+  if (!q) return false;
+  wsClipboard = {
+    template: JSON.parse(JSON.stringify(q)),
+    pasteCount: 0,
+  };
+  wsStatusNote = `${q.source_label || q.num}번 문항 복사됨 (Ctrl+V로 붙여넣기)`;
+  const bar = document.getElementById("wsLayoutBar");
+  if (bar && worksheetSubMode === "layout") bar.innerHTML = wsLayoutBarHtml();
+  return true;
+}
+
+function wsPasteClipboard() {
+  if (!wsClipboard?.template || !currentExam) return -1;
+  wsClipboard.pasteCount += 1;
+  const dx = (wsClipboard.pasteCount % 5) * 2.5;
+  const dy = (wsClipboard.pasteCount % 5) * 4;
+  const newIdx = wsCloneQuestionTemplate(-1, dx, dy, wsClipboard.template);
+  if (newIdx < 0) return -1;
+  const newQ = currentExam.questions[newIdx];
+  selectedWsSlot = { qIdx: newIdx, kind: newQ.type === "matching" ? "source" : "slot", slotIdx: 0 };
+  wsMultiSelected = [];
+  wsStatusNote = `${newQ.num}번 문항으로 붙여넣기 완료`;
+  renderEditorQuestions();
+  return newIdx;
+}
+
+function wsNudgeSelected(dxPct, dyPct) {
+  if (!selectedWsSlot || !currentExam) return false;
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const targets = wsMultiSelected.length >= 2
+    ? wsMultiSelected
+    : [{ qIdx: selectedWsSlot.qIdx, slotIdx: selectedWsSlot.slotIdx ?? 0 }];
+  const movedQuestions = new Set();
+  targets.forEach(({ qIdx, slotIdx }) => {
+    const q = currentExam.questions[qIdx];
+    if (!q) return;
+    if (selectedWsSlot.kind === "slot" && q.overlay?.slots?.length) {
+      if (wsIsChoiceGroupLocked(q)) {
+        if (movedQuestions.has(qIdx)) return;
+        movedQuestions.add(qIdx);
+        const slots = q.overlay.slots;
+        const minX = Math.min(...slots.map((s) => s.x));
+        const maxR = Math.max(...slots.map((s) => s.x + s.w));
+        const minY = Math.min(...slots.map((s) => s.y));
+        const maxB = Math.max(...slots.map((s) => s.y + s.h));
+        const cDx = round2(Math.max(-minX, Math.min(100 - maxR, dxPct)));
+        const cDy = round2(Math.max(-minY, Math.min(100 - maxB, dyPct)));
+        slots.forEach((s, si) => {
+          s.x = round2(s.x + cDx);
+          s.y = round2(s.y + cDy);
+          const el = document.getElementById(`ws-slot-${qIdx}-${si}`);
+          if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
+        });
+      } else {
+        const s = q.overlay.slots[slotIdx];
+        if (!s) return;
+        s.x = round2(Math.max(0, Math.min(100 - s.w, s.x + dxPct)));
+        s.y = round2(Math.max(0, Math.min(100 - s.h, s.y + dyPct)));
+        const el = document.getElementById(`ws-slot-${qIdx}-${slotIdx}`);
+        if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
+      }
+    }
+  });
+  return true;
 }
 
 function wsJumpToQuestion(qIdx) {
@@ -5460,7 +5956,7 @@ function wsJumpToQuestion(qIdx) {
 
 function setWorksheetSubMode(mode) {
   worksheetSubMode = mode === "layout" ? "layout" : "answer";
-  wsMatchActive = null; wsMatchDrag = null; wsEditDrag = null;
+  wsMatchActive = null; wsMatchDrag = null; wsEditDrag = null; wsMultiSelected = []; wsStatusNote = "";
   renderEditorQuestions();
 }
 
@@ -5478,26 +5974,66 @@ function wsLayoutBarHtml() {
   const idx = selectedWsSlot?.qIdx;
   const q = Number.isInteger(idx) ? currentExam.questions[idx] : null;
   if (!q) {
-    return `<span>원하는 답칸이나 점을 클릭하거나 드래그해서 위치·크기를 조정하세요.</span>
+    return `<span>원하는 답칸이나 점을 클릭·드래그해 위치·크기를 조정하세요.</span>
+      <label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 자동 맞춤선</label>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(1)">📐 페이지 자동 정렬</button>
+      ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
       <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항·칸 추가</button>
-      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>`;
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>
+      <div class="ws-shortcut-hint">단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
   }
   const sIdx = selectedWsSlot.slotIdx ?? 0;
   const slot = selectedWsSlot.kind === "slot" ? q.overlay?.slots?.[sIdx] : null;
+  const activePage = slot?.page || q.overlay?.matching?.page || 1;
   const label = slot ? `${q.source_label || q.num}번 · ${slot.kind === "choice" ? `보기 ${slot.option + 1}` : q.response_items?.[slot.part]?.label || `칸 ${sIdx + 1}`}` : `${q.source_label || q.num}번 · 연결점`;
   const multiHtml = q.type === "choice"
     ? `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:700;"><input type="checkbox" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${idx},this.checked);renderEditorQuestions()" style="width:18px;height:18px;" /> 복수정답</label>`
     : "";
+  let choiceMatrixHtml = "";
+  if (q.type === "choice" && slot?.kind === "choice") {
+    const g = wsInferChoiceGrid(q);
+    const cnt = (q.choices || []).length || 5;
+    if (g.free_move) {
+      choiceMatrixHtml = `<span class="ws-choice-grid-controls"><span>체크박스 개별이동 중</span><button type="button" class="btn btn-light btn-sm" style="min-height:28px;padding:2px 8px;" onclick="wsSetChoiceFreeMove(${idx},false,true)">행렬 정렬 복귀</button></span>`;
+    } else {
+      choiceMatrixHtml = `<span class="ws-choice-grid-controls">
+        <label>행 <input type="number" min="1" max="10" value="${g.rows}" onchange="wsApplyChoiceGridLayout(${idx},{rows:this.value})" /></label>
+        <label>× 열 <input type="number" min="1" max="10" value="${g.cols}" onchange="wsApplyChoiceGridLayout(${idx},{cols:this.value})" /></label>
+        <label>보기수 <input type="number" min="2" max="10" value="${cnt}" onchange="wsApplyChoiceGridLayout(${idx},{count:this.value})" /></label>
+        <label>가로간격 <input type="number" min="0" max="40" step="0.5" value="${g.gapX}" onchange="wsApplyChoiceGridLayout(${idx},{gapX:this.value,keepCount:true})" /></label>
+        <label>세로간격 <input type="number" min="0" max="40" step="0.5" value="${g.gapY}" onchange="wsApplyChoiceGridLayout(${idx},{gapY:this.value,keepCount:true})" /></label>
+      </span>`;
+    }
+  }
+  const multiAlignHtml = wsMultiSelected.length >= 2
+    ? `<span class="ws-align-group">
+        <span style="font-weight:700;color:#7e22ce;">${wsMultiSelected.length}개 선택:</span>
+        <button type="button" class="btn btn-light btn-sm" onclick="wsAlignSelected('left')">⇇ 왼쪽맞춤</button>
+        <button type="button" class="btn btn-light btn-sm" onclick="wsAlignSelected('top')">⇶ 위쪽맞춤</button>
+        ${wsMultiSelected.length >= 3 ? `<button type="button" class="btn btn-light btn-sm" onclick="wsAlignSelected('distH')">↔ 가로균등</button><button type="button" class="btn btn-light btn-sm" onclick="wsAlignSelected('distV')">↕ 세로균등</button>` : ""}
+        <button type="button" class="btn btn-light btn-sm" onclick="wsAlignSelected('sameSize')">📏 크기통일</button>
+      </span>`
+    : "";
   const canAddBlank = ["short", "sentence", "blanks", "ox"].includes(q.type);
-  const canDelSlot = Boolean(slot) && (q.overlay?.slots?.length || 0) > 1;
+  const canDelSlot = Boolean(slot) && q.type !== "choice" && (q.overlay?.slots?.length || 0) > 1;
   return `<strong>${escapeHtml(label)}</strong>
     <label style="display:inline-flex;align-items:center;gap:4px;">배점 <input type="number" min="0.5" step="0.5" value="${q.points || 1}" onchange="currentExam.questions[${idx}].points=Math.max(0.5,Number(this.value)||1)" style="width:62px;min-height:34px;padding:2px 6px;" /></label>
     ${multiHtml}
+    ${choiceMatrixHtml}
     ${canAddBlank ? `<button type="button" class="btn btn-light btn-sm" onclick="wsAddBlankToSelected()">＋ 답칸 추가</button>` : ""}
     ${canDelSlot ? `<button type="button" class="btn btn-light btn-sm" onclick="wsDeleteSelectedSlot()">🗑 이 칸 삭제</button>` : ""}
-    <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 문항 세부 설정</button>
+    <span class="ws-align-group">
+      <label style="display:inline-flex;align-items:center;gap:4px;" title="드래그할 때 다른 칸과 줄을 자동 맞춤"><input type="checkbox" ${wsSnapEnabled ? "checked" : ""} onchange="wsSnapEnabled=this.checked" style="width:16px;height:16px;" /> 맞춤</label>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsAutoAlignPage(${activePage})">📐 자동 정렬</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="wsCopySelected()">📋 복사</button>
+      ${wsClipboard?.template ? `<button type="button" class="btn btn-light btn-sm" onclick="wsPasteClipboard()">📄 붙여넣기</button>` : ""}
+    </span>
+    ${multiAlignHtml}
+    <button type="button" class="btn btn-light btn-sm" onclick="openSlotSettingsModal(${idx})">⚙ 세부 설정</button>
+    <button type="button" class="btn btn-red btn-sm" onclick="wsDeleteSelectedQuestion(${idx})">🗑 문항 삭제</button>
     <button type="button" class="btn btn-light btn-sm" onclick="wsAddQuestionOnWorksheet()">＋ 새 문항</button>
-    <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 자동 재검출</button>`;
+    <button type="button" class="btn btn-light btn-sm" onclick="wsAutoRedetectOverlays()">🔄 재검출</button>
+    <div class="ws-shortcut-hint">${wsStatusNote ? `<strong style="color:var(--blue);margin-right:8px;">${escapeHtml(wsStatusNote)}</strong>` : ""}단축키: Ctrl+C/V 복붙 · Shift+드래그 직선이동 · Ctrl+Shift+드래그 직선복사 · Shift+클릭 다중선택 · 방향키 미세이동</div>`;
 }
 
 function renderWorksheetEditor(list) {
@@ -5506,6 +6042,8 @@ function renderWorksheetEditor(list) {
     return;
   }
   ensureExamOverlays(currentExam);
+  currentExam.questions.forEach((q) => { if (q.type === "choice") wsEnsureChoiceGrid(q); });
+  if (selectedWsSlot && !currentExam.questions[selectedWsSlot.qIdx]) selectedWsSlot = null;
   const jumpPills = currentExam.questions.map((q, idx) => {
     const done = answerIsComplete(q);
     const sel = selectedWsSlot?.qIdx === idx ? "selected" : "";
@@ -5524,7 +6062,7 @@ function renderWorksheetEditor(list) {
         <strong id="wsZoomLabel" style="font-size:.88rem;min-width:44px;text-align:center;">${worksheetZoom}%</strong>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(worksheetZoom+15)">＋</button>
         <button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="setWorksheetZoom(100)">맞춤</button>
-        ${worksheetSubMode === "answer" && Number.isInteger(selectedWsSlot?.qIdx) ? `<button type="button" class="btn btn-light btn-sm" style="min-height:38px;padding:4px 10px;" onclick="openSlotSettingsModal(${selectedWsSlot.qIdx})">⚙ 선택 문항 설정</button>` : ""}
+        ${worksheetSubMode === "answer" ? `<span id="wsAnswerQuickActions" style="display:inline-flex;gap:6px;flex-wrap:wrap;">${wsAnswerQuickActionsHtml()}</span>` : ""}
       </div>
     </div>
     <div class="ws-q-pills">${jumpPills}</div>
@@ -5550,10 +6088,12 @@ function renderWorksheetEditor(list) {
         if ((s.page || 1) !== pageNum) return;
         hasOverlay.add(qIdx);
         const isSel = selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "slot" && selectedWsSlot?.slotIdx === si;
+        const isGrpSel = !isSel && selectedWsSlot?.qIdx === qIdx && selectedWsSlot?.kind === "slot" && wsIsChoiceGroupLocked(q);
+        const isMulti = wsMultiSelected.some((m) => m.qIdx === qIdx && m.slotIdx === si);
         const style = `left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%;`;
         if (worksheetSubMode === "layout") {
           const badge = s.kind === "choice" ? `${q.num}-${optionLabel(q, s.option)}` : (slots.length > 1 ? `${q.num}-${si + 1}` : `${q.num}번`);
-          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot-edit ${isSel ? "selected" : ""}" style="${style}" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},false)">
+          layerHtml += `<div id="ws-slot-${qIdx}-${si}" class="ws-slot-edit ${isSel ? "selected" : ""} ${isGrpSel ? "group-selected" : ""} ${isMulti ? "multi-selected" : ""}" style="${style}" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},false)">
             <span class="ws-slot-badge">${escapeHtml(badge)}</span>
             <span class="ws-resize-handle" onpointerdown="wsLayoutPointerDown(event,${qIdx},'slot',${si},true)"></span>
           </div>`;
@@ -5662,6 +6202,7 @@ function renderWorksheetEditor(list) {
     stage.innerHTML = `<div class="ws-page-wrap" data-ws-page="${pageNum}">
       <img class="ws-page-img" src="${escapeHtml(imgUrl)}" alt="시험지 ${pageNum}쪽" draggable="false" />
       <svg class="ws-lines-svg" id="ws-teacher-svg-${pageNum}" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+      <svg class="ws-guides-svg" id="ws-guide-svg-${pageNum}" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
       <div class="ws-overlay-layer" data-ws-page="${pageNum}">${layerHtml}</div>
     </div>`;
     scrollBox.appendChild(stage);
@@ -5877,64 +6418,192 @@ function wsTeacherClearGroup(groupIdx) {
 
 function wsLayoutPointerDown(event, qIdx, kind, slotIdx, resize, extra = {}) {
   if (event.button > 0) return;
-  event.stopPropagation();
-  event.preventDefault();
+  event.stopPropagation?.();
+  event.preventDefault?.();
+
+  if (worksheetSubMode === "layout" && kind === "slot" && !resize && event.shiftKey && !(event.ctrlKey || event.metaKey) && selectedWsSlot?.kind === "slot") {
+    if (!wsMultiSelected.length) {
+      wsMultiSelected.push({ qIdx: selectedWsSlot.qIdx, slotIdx: selectedWsSlot.slotIdx ?? 0 });
+    }
+    const existingIdx = wsMultiSelected.findIndex((m) => m.qIdx === qIdx && m.slotIdx === slotIdx);
+    if (existingIdx >= 0 && wsMultiSelected.length > 1) wsMultiSelected.splice(existingIdx, 1);
+    else if (existingIdx < 0) wsMultiSelected.push({ qIdx, slotIdx });
+    wsSelectSlot(qIdx, kind, slotIdx, { ...extra, keepMulti: true });
+    return;
+  }
+
   wsSelectSlot(qIdx, kind, slotIdx, extra);
   const q = currentExam?.questions[qIdx];
   if (!q) return;
   const pageNum = kind === "slot" ? (q.overlay?.slots?.[slotIdx]?.page || 1) : (q.overlay?.matching?.page || 1);
-  const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
+  const wrap = document.querySelector?.(`.ws-page-wrap[data-ws-page="${pageNum}"]`);
   if (!wrap) return;
   const rect = wrap.getBoundingClientRect();
   let orig = { x: 10, y: 10, w: 12, h: 4 };
-  if (kind === "slot") orig = { ...q.overlay.slots[slotIdx] };
-  else if (kind === "source") orig = { x: q.overlay.matching.source.x, y: q.overlay.matching.source.y, w: 0, h: 0 };
+  let origSlots = null;
+  if (kind === "slot") {
+    orig = { ...q.overlay.slots[slotIdx] };
+    origSlots = (q.overlay.slots || []).map((s) => ({ ...s }));
+  } else if (kind === "source") orig = { x: q.overlay.matching.source.x, y: q.overlay.matching.source.y, w: 0, h: 0 };
   else if (kind === "target") { const pt = q.overlay.matching.targets[extra.stage][extra.itemIdx]; orig = { x: pt.x, y: pt.y, w: 0, h: 0 }; }
   else if (kind === "out") { const pt = q.overlay.matching.targets[extra.stage][extra.itemIdx]; orig = { x: pt.outX, y: pt.outY, w: 0, h: 0 }; }
   wsEditDrag = {
     qIdx, kind, slotIdx, stage: extra.stage ?? 0, itemIdx: extra.itemIdx ?? 0,
     resize: Boolean(resize), pageNum, pointerId: event.pointerId,
     startX: event.clientX, startY: event.clientY,
-    origX: orig.x, origY: orig.y, origW: orig.w, origH: orig.h, rect,
+    origX: orig.x, origY: orig.y, origW: orig.w, origH: orig.h,
+    origSlots,
+    cloneDrag: Boolean((event.ctrlKey || event.metaKey) && !resize && kind === "slot"),
+    clonedYet: false,
+    rect,
   };
+}
+
+function wsApplyLayoutDragMove(event) {
+  if (!wsEditDrag || event.pointerId !== wsEditDrag.pointerId) return;
+  const d = wsEditDrag;
+  const dxPx = event.clientX - d.startX;
+  const dyPx = event.clientY - d.startY;
+  let dxPct = (dxPx / Math.max(1, d.rect.width)) * 100;
+  let dyPct = (dyPx / Math.max(1, d.rect.height)) * 100;
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  if (d.cloneDrag && !d.clonedYet && Math.hypot(dxPx, dyPx) > 4) {
+    const newIdx = wsCloneQuestionTemplate(d.qIdx, 0, 0);
+    if (newIdx >= 0) {
+      d.qIdx = newIdx;
+      d.clonedYet = true;
+      selectedWsSlot = { qIdx: newIdx, kind: "slot", slotIdx: d.slotIdx };
+      const clonedQ = currentExam.questions[newIdx];
+      const layer = document.querySelector?.(`.ws-overlay-layer[data-ws-page="${d.pageNum}"]`);
+      if (layer && typeof document.createElement === "function" && clonedQ?.overlay?.slots) {
+        clonedQ.overlay.slots.forEach((cs, csi) => {
+          if ((cs.page || 1) !== d.pageNum) return;
+          const node = document.createElement("div");
+          node.id = `ws-slot-${newIdx}-${csi}`;
+          node.className = `ws-slot-edit ${csi === d.slotIdx ? "selected clone-dragging" : "group-selected"}`;
+          node.style.cssText = `left:${cs.x}%;top:${cs.y}%;width:${cs.w}%;height:${cs.h}%;`;
+          const badge = cs.kind === "choice" ? `${clonedQ.num}-${optionLabel(clonedQ, cs.option)}` : (clonedQ.overlay.slots.length > 1 ? `${clonedQ.num}-${csi + 1}` : `${clonedQ.num}번`);
+          node.innerHTML = `<span class="ws-slot-badge">${escapeHtml(badge)}</span><span class="ws-resize-handle"></span>`;
+          layer.appendChild(node);
+        });
+      }
+    }
+  }
+
+  let lockAxisX = false;
+  let lockAxisY = false;
+  const axisGuides = [];
+  if (!d.resize && event.shiftKey) {
+    if (Math.abs(dxPx) >= Math.abs(dyPx)) {
+      dyPct = 0;
+      lockAxisY = true;
+      axisGuides.push({ axis: "y", pos: d.origY });
+    } else {
+      dxPct = 0;
+      lockAxisX = true;
+      axisGuides.push({ axis: "x", pos: d.origX });
+    }
+  }
+
+  const q = currentExam?.questions[d.qIdx];
+  if (!q) return;
+  if (d.kind === "slot") {
+    const s = q.overlay?.slots?.[d.slotIdx];
+    if (!s) return;
+    if (d.resize) {
+      if (wsIsChoiceGroupLocked(q)) {
+        const g = wsEnsureChoiceGrid(q);
+        const newW = round2(Math.max(1.5, Math.min(45, d.origW + dxPct)));
+        const newH = round2(Math.max(1.5, Math.min(45, d.origH + dyPct)));
+        const orig0 = d.origSlots?.[0] || q.overlay.slots[0];
+        q.overlay.slots.forEach((slotItem, si) => {
+          const r = Math.floor(si / g.cols);
+          const c = si % g.cols;
+          slotItem.w = newW;
+          slotItem.h = newH;
+          slotItem.x = round2(Math.max(0, Math.min(99 - newW, orig0.x + c * (newW + g.gapX))));
+          slotItem.y = round2(Math.max(0, Math.min(99 - newH, orig0.y + r * (newH + g.gapY))));
+          const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
+          if (el) {
+            el.style.left = `${slotItem.x}%`;
+            el.style.top = `${slotItem.y}%`;
+            el.style.width = `${slotItem.w}%`;
+            el.style.height = `${slotItem.h}%`;
+          }
+        });
+      } else {
+        s.w = round2(Math.max(2, Math.min(100 - s.x, d.origW + dxPct)));
+        s.h = round2(Math.max(1.8, Math.min(100 - s.y, d.origH + dyPct)));
+        const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
+        if (el) { el.style.width = `${s.w}%`; el.style.height = `${s.h}%`; }
+      }
+      wsClearGuides(d.pageNum);
+    } else if (wsIsChoiceGroupLocked(q) && d.origSlots?.length) {
+      const slots = q.overlay.slots;
+      const minX = Math.min(...d.origSlots.map((os) => os.x));
+      const maxR = Math.max(...d.origSlots.map((os) => os.x + os.w));
+      const minY = Math.min(...d.origSlots.map((os) => os.y));
+      const maxB = Math.max(...d.origSlots.map((os) => os.y + os.h));
+      const groupW = maxR - minX;
+      const groupH = maxB - minY;
+      let gx = round2(Math.max(0, Math.min(100 - groupW, minX + dxPct)));
+      let gy = round2(Math.max(0, Math.min(100 - groupH, minY + dyPct)));
+      let guides = axisGuides;
+      if (wsSnapEnabled) {
+        const snap = wsComputeSmartSnap(d.pageNum, { x: gx, y: gy, w: groupW, h: groupH }, d.qIdx, null, lockAxisX, lockAxisY);
+        if (!lockAxisX) gx = snap.x;
+        if (!lockAxisY) gy = snap.y;
+        guides = [...axisGuides, ...snap.guides];
+      }
+      const cDx = round2(gx - minX);
+      const cDy = round2(gy - minY);
+      slots.forEach((slotItem, si) => {
+        const os = d.origSlots[si];
+        if (!os) return;
+        slotItem.x = round2(os.x + cDx);
+        slotItem.y = round2(os.y + cDy);
+        const el = document.getElementById(`ws-slot-${d.qIdx}-${si}`);
+        if (el) { el.style.left = `${slotItem.x}%`; el.style.top = `${slotItem.y}%`; }
+      });
+      wsRenderGuides(d.pageNum, guides);
+    } else {
+      let nx = round2(Math.max(0, Math.min(100 - s.w, d.origX + dxPct)));
+      let ny = round2(Math.max(0, Math.min(100 - s.h, d.origY + dyPct)));
+      let guides = axisGuides;
+      if (wsSnapEnabled) {
+        const excludeSet = new Set([d.slotIdx]);
+        const snap = wsComputeSmartSnap(d.pageNum, { x: nx, y: ny, w: s.w, h: s.h }, d.qIdx, excludeSet, lockAxisX, lockAxisY);
+        if (!lockAxisX) nx = snap.x;
+        if (!lockAxisY) ny = snap.y;
+        guides = [...axisGuides, ...snap.guides];
+      }
+      s.x = nx;
+      s.y = ny;
+      const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
+      if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
+      wsRenderGuides(d.pageNum, guides);
+    }
+  } else {
+    const nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
+    const ny = round2(Math.max(1, Math.min(99, d.origY + dyPct)));
+    if (d.kind === "source" && q.overlay?.matching?.source) {
+      q.overlay.matching.source.x = nx; q.overlay.matching.source.y = ny;
+    } else if (d.kind === "target" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
+      q.overlay.matching.targets[d.stage][d.itemIdx].x = nx; q.overlay.matching.targets[d.stage][d.itemIdx].y = ny;
+    } else if (d.kind === "out" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
+      q.overlay.matching.targets[d.stage][d.itemIdx].outX = nx; q.overlay.matching.targets[d.stage][d.itemIdx].outY = ny;
+    }
+    const el = document.getElementById(`ws-dot-${d.qIdx}-${d.kind}-${d.stage}-${d.itemIdx}`);
+    if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
+    syncWsTeacherMatchingSvg(d.pageNum);
+  }
 }
 
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("pointermove", (event) => {
     if (wsEditDrag && event.pointerId === wsEditDrag.pointerId) {
-      const d = wsEditDrag;
-      const dxPct = ((event.clientX - d.startX) / Math.max(1, d.rect.width)) * 100;
-      const dyPct = ((event.clientY - d.startY) / Math.max(1, d.rect.height)) * 100;
-      const q = currentExam?.questions[d.qIdx];
-      if (!q) return;
-      const round2 = (v) => Math.round(v * 100) / 100;
-      if (d.kind === "slot") {
-        const s = q.overlay?.slots?.[d.slotIdx];
-        if (!s) return;
-        const el = document.getElementById(`ws-slot-${d.qIdx}-${d.slotIdx}`);
-        if (d.resize) {
-          s.w = round2(Math.max(2, Math.min(100 - s.x, d.origW + dxPct)));
-          s.h = round2(Math.max(1.8, Math.min(100 - s.y, d.origH + dyPct)));
-          if (el) { el.style.width = `${s.w}%`; el.style.height = `${s.h}%`; }
-        } else {
-          s.x = round2(Math.max(0, Math.min(100 - s.w, d.origX + dxPct)));
-          s.y = round2(Math.max(0, Math.min(100 - s.h, d.origY + dyPct)));
-          if (el) { el.style.left = `${s.x}%`; el.style.top = `${s.y}%`; }
-        }
-      } else {
-        const nx = round2(Math.max(1, Math.min(99, d.origX + dxPct)));
-        const ny = round2(Math.max(1, Math.min(99, d.origY + dyPct)));
-        if (d.kind === "source" && q.overlay?.matching?.source) {
-          q.overlay.matching.source.x = nx; q.overlay.matching.source.y = ny;
-        } else if (d.kind === "target" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
-          q.overlay.matching.targets[d.stage][d.itemIdx].x = nx; q.overlay.matching.targets[d.stage][d.itemIdx].y = ny;
-        } else if (d.kind === "out" && q.overlay?.matching?.targets?.[d.stage]?.[d.itemIdx]) {
-          q.overlay.matching.targets[d.stage][d.itemIdx].outX = nx; q.overlay.matching.targets[d.stage][d.itemIdx].outY = ny;
-        }
-        const el = document.getElementById(`ws-dot-${d.qIdx}-${d.kind}-${d.stage}-${d.itemIdx}`);
-        if (el) { el.style.left = `${nx}%`; el.style.top = `${ny}%`; }
-        syncWsTeacherMatchingSvg(d.pageNum);
-      }
+      wsApplyLayoutDragMove(event);
     }
     if (wsMatchDrag && event.pointerId === wsMatchDrag.pointerId) {
       const wrap = document.querySelector(`.ws-page-wrap[data-ws-page="${wsMatchDrag.pageNum}"]`);
@@ -5947,7 +6616,15 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
     }
   });
   const endAllWsDrags = (event) => {
-    if (wsEditDrag && event.pointerId === wsEditDrag.pointerId) wsEditDrag = null;
+    if (wsEditDrag && event.pointerId === wsEditDrag.pointerId) {
+      const finished = wsEditDrag;
+      wsEditDrag = null;
+      wsClearGuides(finished.pageNum);
+      if (finished.clonedYet) {
+        wsStatusNote = `${currentExam?.questions?.[finished.qIdx]?.num || ""}번 문항 복사 배치 완료`;
+        renderEditorQuestions();
+      }
+    }
     if (wsMatchDrag && event.pointerId === wsMatchDrag.pointerId) {
       const d = wsMatchDrag;
       wsMatchDrag = null;
@@ -5992,6 +6669,31 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
   };
   document.addEventListener("pointerup", endAllWsDrags);
   document.addEventListener("pointercancel", endAllWsDrags);
+  document.addEventListener("keydown", (event) => {
+    if (editorView !== "worksheet" || worksheetSubMode !== "layout") return;
+    const editorEl = document.getElementById("editorSection");
+    if (editorEl && !editorEl.classList?.contains("show")) return;
+    if (document.querySelector?.(".modal-backdrop.show")) return;
+    const tag = String(document.activeElement?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+    if ((event.ctrlKey || event.metaKey) && String(event.key || "").toLowerCase() === "c") {
+      if (wsCopySelected()) event.preventDefault();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && String(event.key || "").toLowerCase() === "v") {
+      if (wsPasteClipboard() >= 0) event.preventDefault();
+      return;
+    }
+    const step = event.shiftKey ? 1 : 0.25;
+    if (event.key === "ArrowLeft") { event.preventDefault(); wsNudgeSelected(-step, 0); }
+    else if (event.key === "ArrowRight") { event.preventDefault(); wsNudgeSelected(step, 0); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); wsNudgeSelected(0, -step); }
+    else if (event.key === "ArrowDown") { event.preventDefault(); wsNudgeSelected(0, step); }
+    else if ((event.key === "Delete" || event.key === "Backspace") && Number.isInteger(selectedWsSlot?.qIdx)) {
+      event.preventDefault();
+      wsDeleteSelectedQuestion(selectedWsSlot.qIdx);
+    }
+  });
 }
 
 function wsAddBlankToSelected() {
@@ -6087,7 +6789,10 @@ function openSlotSettingsModal(qIdx) {
   const answerControl = isChoice
     ? answerCheckboxesHtml(q, qIdx, null, "editor")
     : structured ? "" : `<input type="text" value="${escapeHtml(q.answer || "")}" placeholder="정확한 정답 (|로 복수 인정)" onchange="setQAnswer(${qIdx}, this.value);openSlotSettingsModal(${qIdx});" style="width:100%;padding:9px;border:1px solid var(--border);border-radius:7px;" />`;
-  const multiHtml = isChoice ? `<label style="display:flex;align-items:center;gap:6px;margin:8px 0;"><input type="checkbox" id="answer-multi-editor-${qIdx}" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${qIdx},this.checked)" /> 복수정답 허용</label>` : "";
+  const multiHtml = isChoice
+    ? `<label style="display:flex;align-items:center;gap:6px;margin:8px 0;"><input type="checkbox" id="answer-multi-editor-${qIdx}" ${q.multi ? "checked" : ""} onchange="setCheckboxMulti(${qIdx},this.checked)" /> 복수정답 허용</label>`
+      + `<label style="display:flex;align-items:center;gap:6px;margin:8px 0;"><input type="checkbox" id="choice-free-move-${qIdx}" ${wsInferChoiceGrid(q).free_move ? "checked" : ""} onchange="wsSetChoiceFreeMove(${qIdx},this.checked)" /> 체크박스 개별이동 허용 (해제 시 행렬·크기·간격 함께 조정)</label>`
+    : "";
   document.getElementById("slotSettingsTitle").textContent = `⚙ ${q.source_label || q.num}번 문항 세부 설정`;
   document.getElementById("slotSettingsBody").innerHTML = `
     <div style="margin-bottom:10px;">${questionNumberInput(q, qIdx)}</div>

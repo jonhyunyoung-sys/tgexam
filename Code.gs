@@ -2289,5 +2289,15 @@ function cleanOverlayLayout_(overlay) {
     };
   }
   if (!slots.length && !matching) return null;
-  return { slots: slots, matching: matching };
+  var res = { slots: slots, matching: matching };
+  if (overlay.choice_grid && typeof overlay.choice_grid === "object") {
+    res.choice_grid = {
+      rows: Math.max(1, Math.min(10, Math.round(Number(overlay.choice_grid.rows) || 1))),
+      cols: Math.max(1, Math.min(10, Math.round(Number(overlay.choice_grid.cols) || 5))),
+      gapX: clamp(overlay.choice_grid.gapX, 0, 40, 4),
+      gapY: clamp(overlay.choice_grid.gapY, 0, 40, 2.5),
+      free_move: overlay.choice_grid.free_move === true
+    };
+  }
+  return res;
 }
