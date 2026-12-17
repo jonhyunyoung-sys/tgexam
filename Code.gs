@@ -746,14 +746,220 @@ function invalidateExamCache_(examId) {
   } catch (ignore) {}
 }
 
+var EXAM_IMAGE_FOLDER_NAME = "QR_시험지_이미지";
+var EXAM_IMAGE_FOLDER_PROP = "TGEXAM_IMAGE_FOLDER_ID";
+var EXAM_IMAGE_MIN_OFFLOAD_LEN = 2048;
+var EXAM_IMG_CACHE_MAX_LEN = 90000;
+
+function safeDriveIdPart_(s) {
+  return String(s || "exam").replace(/[^A-Za-z0-9_-]/g, "_").substring(0, 40) || "exam";
+}
+
+function getExamImageFolder_() {
+  if (typeof DriveApp === "undefined" || !DriveApp) return null;
+  try {
+    var props = (typeof PropertiesService !== "undefined" && PropertiesService && typeof PropertiesService.getScriptProperties === "function")
+      ? PropertiesService.getScriptProperties()
+      : null;
+    if (props) {
+      var savedId = String(props.getProperty(EXAM_IMAGE_FOLDER_PROP) || "").trim();
+      if (savedId) {
+        try {
+          var existing = DriveApp.getFolderById(savedId);
+          if (existing && (!existing.isTrashed || !existing.isTrashed())) return existing;
+        } catch (ignore) {}
+      }
+    }
+    var parent = null;
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ssId = ss && typeof ss.getId === "function" ? ss.getId() : "";
+      if (ssId) {
+        var ssFile = DriveApp.getFileById(ssId);
+        var parents = ssFile && typeof ssFile.getParents === "function" ? ssFile.getParents() : null;
+        if (parents && parents.hasNext()) parent = parents.next();
+      }
+    } catch (ignore) {}
+    if (!parent && typeof DriveApp.getRootFolder === "function") {
+      parent = DriveApp.getRootFolder();
+    }
+    if (!parent) return null;
+    var found = null;
+    if (typeof parent.getFoldersByName === "function") {
+      var it = parent.getFoldersByName(EXAM_IMAGE_FOLDER_NAME);
+      while (it && it.hasNext()) {
+        var cand = it.next();
+        if (!cand.isTrashed || !cand.isTrashed()) { found = cand; break; }
+      }
+    }
+    if (!found && typeof parent.createFolder === "function") {
+      found = parent.createFolder(EXAM_IMAGE_FOLDER_NAME);
+    }
+    if (found && props && typeof found.getId === "function") {
+      try { props.setProperty(EXAM_IMAGE_FOLDER_PROP, found.getId()); } catch (ignore) {}
+    }
+    return found;
+  } catch (ignore) {
+    return null;
+  }
+}
+
+function shortSha256Hex_(text) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text || ""), Utilities.Charset.UTF_8);
+  var hex = "";
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i] & 255;
+    hex += (b < 16 ? "0" : "") + b.toString(16);
+  }
+  return hex.substring(0, 24);
+}
+
+function mimeToImageExt_(mime) {
+  var m = String(mime || "").toLowerCase();
+  if (m === "image/png") return "png";
+  if (m === "image/webp") return "webp";
+  if (m === "image/gif") return "gif";
+  if (m === "image/svg+xml") return "svg";
+  return "jpg";
+}
+
+function transformExamStrings_(node, fn) {
+  if (typeof node === "string") return fn(node);
+  if (Array.isArray(node)) {
+    return node.map(function (item) { return transformExamStrings_(item, fn); });
+  }
+  if (node && typeof node === "object") {
+    var out = {};
+    Object.keys(node).forEach(function (k) {
+      out[k] = transformExamStrings_(node[k], fn);
+    });
+    return out;
+  }
+  return node;
+}
+
+function examHasInlineOffloadableImage_(exam) {
+  var found = false;
+  transformExamStrings_(exam, function (val) {
+    if (!found && val.length >= EXAM_IMAGE_MIN_OFFLOAD_LEN && /^data:image\/[a-z0-9.+-]+;base64,/i.test(val)) {
+      found = true;
+    }
+    return val;
+  });
+  return found;
+}
+
+function offloadExamImagesToDrive_(exam) {
+  var folder = getExamImageFolder_();
+  if (!folder) return { exam: exam, offloaded: 0 };
+  var idPrefix = safeDriveIdPart_(exam && exam.id);
+  var offloaded = 0;
+  var cloned = transformExamStrings_(exam, function (val) {
+    if (val.length < EXAM_IMAGE_MIN_OFFLOAD_LEN) return val;
+    var m = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(val);
+    if (!m) return val;
+    try {
+      var mime = String(m[1] || "image/jpeg").toLowerCase();
+      var b64 = String(m[2] || "").replace(/\s+/g, "");
+      if (!b64) return val;
+      var fileName = "ex_" + idPrefix + "_" + shortSha256Hex_(mime + ":" + b64) + "." + mimeToImageExt_(mime);
+      var file = null;
+      if (typeof folder.getFilesByName === "function") {
+        var it = folder.getFilesByName(fileName);
+        while (it && it.hasNext()) {
+          var cand = it.next();
+          if (!cand.isTrashed || !cand.isTrashed()) { file = cand; break; }
+        }
+      }
+      if (!file) {
+        var bytes = Utilities.base64Decode(b64);
+        var blob = Utilities.newBlob(bytes, mime, fileName);
+        file = folder.createFile(blob);
+      }
+      if (file && typeof file.getId === "function") {
+        offloaded++;
+        return "gdrive:" + file.getId() + ":" + mime;
+      }
+    } catch (ignore) {}
+    return val;
+  });
+  return { exam: cloned, offloaded: offloaded };
+}
+
+function hydrateExamImagesFromDrive_(exam) {
+  var cache = scriptCache_();
+  return transformExamStrings_(exam, function (val) {
+    if (val.indexOf("gdrive:") !== 0) return val;
+    var parts = val.split(":");
+    var fileId = parts[1] || "";
+    var mime = parts[2] || "";
+    if (!fileId) return val;
+    var cacheKey = "gimg_v1_" + fileId;
+    if (cache) {
+      try {
+        var cachedUri = cache.get(cacheKey);
+        if (cachedUri) return cachedUri;
+      } catch (ignore) {}
+    }
+    if (typeof DriveApp === "undefined" || !DriveApp) return val;
+    try {
+      var file = DriveApp.getFileById(fileId);
+      var blob = file.getBlob();
+      var ct = mime || (blob && typeof blob.getContentType === "function" ? blob.getContentType() : "") || "image/jpeg";
+      var uri = "data:" + ct + ";base64," + Utilities.base64Encode(blob.getBytes());
+      if (cache && uri.length <= EXAM_IMG_CACHE_MAX_LEN) {
+        try { cache.put(cacheKey, uri, EXAM_CACHE_TTL_SEC); } catch (ignore) {}
+      }
+      return uri;
+    } catch (ignore) {
+      return "";
+    }
+  });
+}
+
+function deleteExamImagesFromDrive_(examId) {
+  if (!examId) return 0;
+  var folder = getExamImageFolder_();
+  if (!folder || typeof folder.getFiles !== "function") return 0;
+  var prefix = "ex_" + safeDriveIdPart_(examId) + "_";
+  var trashed = 0;
+  try {
+    var it = folder.getFiles();
+    while (it && it.hasNext()) {
+      var f = it.next();
+      if (f && typeof f.getName === "function" && f.getName().indexOf(prefix) === 0 && (!f.isTrashed || !f.isTrashed())) {
+        f.setTrashed(true);
+        trashed++;
+      }
+    }
+  } catch (ignore) {}
+  return trashed;
+}
+
+function buildExamMetaCell_(exam) {
+  return "META:" + JSON.stringify({
+    v: 1,
+    mode: exam.mode || "cards",
+    is_open: exam.is_open !== false,
+    time_limit_min: Math.max(0, Number(exam.time_limit_min || 0)),
+    entry_pin: String(exam.entry_pin || "").trim(),
+    max_away_count: Math.max(0, Number(exam.max_away_count || 0)),
+    score_mode: exam.score_mode || (exam.show_score_to_student === false ? "none" : "full"),
+    question_count: Array.isArray(exam.questions) ? exam.questions.length : 0
+  });
+}
+
 function saveExamToSheet_(exam, expectedOwner) {
   var sh = getOrCreateSheet_("Exams");
-  var headers = ["exam_id", "owner_username", "owner_name", "title", "updated_at", "chunk_1"];
+  var headers = ["exam_id", "owner_username", "owner_name", "title", "updated_at", "meta_json", "chunk_1"];
   var lastRow = sh.getLastRow();
   if (lastRow === 0) {
     sh.appendRow(headers);
     lastRow = 1;
-  } else if (String(sh.getRange(1, 2).getValue()) !== "owner_username") {
+  } else if (sh.getLastColumn() < headers.length || String(sh.getRange(1, 2).getValue()) !== "owner_username" || String(sh.getRange(1, 6).getValue()) !== "meta_json") {
+    if (typeof sh.insertColumnsAfter === "function" && typeof sh.getMaxColumns === "function" && sh.getMaxColumns() < headers.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
+    }
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
   }
 
@@ -777,7 +983,9 @@ function saveExamToSheet_(exam, expectedOwner) {
     }
   }
 
-  var jsonStr = JSON.stringify(exam);
+  var offloadedRes = offloadExamImagesToDrive_(exam);
+  var storageExam = offloadedRes.exam;
+  var jsonStr = JSON.stringify(storageExam);
   var chunks = [];
   for (var i = 0; i < jsonStr.length; i += CHUNK_SIZE) {
     chunks.push(jsonStr.substring(i, i + CHUNK_SIZE));
@@ -788,7 +996,8 @@ function saveExamToSheet_(exam, expectedOwner) {
     exam.owner_username || "",
     exam.owner_name || "",
     exam.title || "",
-    now
+    now,
+    buildExamMetaCell_(exam)
   ].concat(chunks);
 
   if (targetRow === -1) {
@@ -798,6 +1007,9 @@ function saveExamToSheet_(exam, expectedOwner) {
     if (maxCols > rowValues.length) {
       for (var k = rowValues.length; k < maxCols; k++) rowValues.push("");
     }
+  }
+  if (typeof sh.insertColumnsAfter === "function" && typeof sh.getMaxColumns === "function" && rowValues.length > sh.getMaxColumns()) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), rowValues.length - sh.getMaxColumns());
   }
   sh.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
   invalidateExamCache_(exam.id);
@@ -824,8 +1036,8 @@ function loadExamById_(examId) {
       for (var c = chunkStart; c < row.length; c++) {
         if (row[c]) raw += String(row[c]);
       }
-      var parsed = JSON.parse(raw);
-      writeExamCache_(examId, raw);
+      var parsed = hydrateExamImagesFromDrive_(JSON.parse(raw));
+      writeExamCache_(examId, JSON.stringify(parsed));
       return parsed;
     }
   }
@@ -836,6 +1048,8 @@ function listExamsForUser_(username) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName("Exams");
   if (!sh) return [];
+  var lastRow = sh.getLastRow();
+  if (lastRow <= 1) return [];
   var resultCounts = {};
   var sheets = ss.getSheets();
   for (var si = 0; si < sheets.length; si++) {
@@ -848,25 +1062,53 @@ function listExamsForUser_(username) {
       }
     }
   }
-  var data = sh.getDataRange().getValues();
+  var tz = Session.getScriptTimeZone();
+  var fmtDate = function (val) {
+    return (Object.prototype.toString.call(val) === "[object Date]")
+      ? Utilities.formatDate(val, tz, "yyyy-MM-dd HH:mm:ss")
+      : String(val || "");
+  };
+  var metaCols = Math.min(6, Math.max(1, sh.getLastColumn()));
+  var headRows = sh.getRange(2, 1, lastRow - 1, metaCols).getValues();
   var out = [];
-  for (var r = data.length - 1; r >= 1; r--) {
-    var chunkStart = findJsonStartCol_(data[r]);
+  for (var r = headRows.length - 1; r >= 0; r--) {
+    var hRow = headRows[r];
+    var rowId = String(hRow[0] || "").trim();
+    if (!rowId) continue;
+    var colOwner = hRow.length >= 2 ? String(hRow[1] || "") : "";
+    if (colOwner && colOwner !== username) continue;
+    var col6 = hRow.length >= 6 ? String(hRow[5] || "").trim() : "";
+    if (col6.indexOf("META:") === 0) {
+      try {
+        var meta = JSON.parse(col6.substring(5));
+        out.push({
+          id: rowId,
+          title: String(hRow[3] || ""),
+          mode: meta.mode || "cards",
+          is_open: meta.is_open !== false,
+          time_limit_min: Math.max(0, Number(meta.time_limit_min || 0)),
+          entry_pin: String(meta.entry_pin || "").trim(),
+          max_away_count: Math.max(0, Number(meta.max_away_count || 0)),
+          score_mode: meta.score_mode || "full",
+          question_count: Number(meta.question_count || 0),
+          sub_count: resultCounts[rowId] || 0,
+          updated_at: fmtDate(hRow[4])
+        });
+        continue;
+      } catch (ignore) {}
+    }
+    var fullRow = sh.getRange(r + 2, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+    var chunkStart = findJsonStartCol_(fullRow);
     if (chunkStart === -1) continue;
-    if (chunkStart >= 5 && data[r][1] && String(data[r][1]) !== username) continue;
     var raw = "";
-    for (var c = chunkStart; c < data[r].length; c++) {
-      if (data[r][c]) raw += String(data[r][c]);
+    for (var c = chunkStart; c < fullRow.length; c++) {
+      if (fullRow[c]) raw += String(fullRow[c]);
     }
     try {
       var ex = JSON.parse(raw);
-      var owner = ex.owner_username || String(data[r][1] || "");
+      var owner = ex.owner_username || String(fullRow[1] || "");
       if (owner !== username) continue;
-      var subCount = resultCounts[ex.id] || 0;
-      var upd = chunkStart > 0 ? data[r][chunkStart - 1] : data[r][4];
-      var updStr = (Object.prototype.toString.call(upd) === "[object Date]")
-        ? Utilities.formatDate(upd, Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss")
-        : String(upd || "");
+      var upd = chunkStart > 0 ? fullRow[chunkStart - 1] : fullRow[4];
       out.push({
         id: ex.id,
         title: ex.title,
@@ -877,8 +1119,8 @@ function listExamsForUser_(username) {
         max_away_count: Math.max(0, Number(ex.max_away_count || 0)),
         score_mode: ex.score_mode || (ex.show_score_to_student === false ? "none" : "full"),
         question_count: (ex.questions || []).length,
-        sub_count: subCount,
-        updated_at: updStr
+        sub_count: resultCounts[ex.id] || 0,
+        updated_at: fmtDate(upd)
       });
     } catch (ignore) {}
   }
@@ -896,6 +1138,7 @@ function deleteExamRow_(examId) {
     if (String(ids[r][0]) === String(examId)) {
       sh.deleteRow(r + 2);
       invalidateExamCache_(examId);
+      deleteExamImagesFromDrive_(examId);
       return;
     }
   }
@@ -1932,6 +2175,63 @@ function regradeAllExamSheets() {
       summary.exams.push({ ok: false, row: r + 1, error: String(err && err.message ? err.message : err) });
     }
   }
+  Logger.log(JSON.stringify(summary));
+  return summary;
+}
+
+function migrateExamsToMetaAndDrive() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName("Exams");
+  if (!sh || sh.getLastRow() <= 1) {
+    var emptyRes = { ok: true, total: 0, migrated: 0, skipped: 0 };
+    Logger.log(JSON.stringify(emptyRes));
+    return emptyRes;
+  }
+  var lastRow = sh.getLastRow();
+  var maxCols = Math.max(1, sh.getLastColumn());
+  var folderAvailable = Boolean(getExamImageFolder_());
+  var total = Math.max(0, lastRow - 1);
+  var migrated = 0;
+  var skipped = 0;
+
+  for (var r = 2; r <= lastRow; r++) {
+    var row = sh.getRange(r, 1, 1, maxCols).getValues()[0];
+    var col6 = row.length >= 6 ? String(row[5] || "").trim() : "";
+    var hasMeta = col6.indexOf("META:") === 0;
+    var chunkStart = findJsonStartCol_(row);
+    if (chunkStart === -1) {
+      skipped++;
+      continue;
+    }
+    var raw = "";
+    for (var c = chunkStart; c < row.length; c++) {
+      if (row[c]) raw += String(row[c]);
+    }
+    try {
+      var ex = JSON.parse(raw);
+      if (!ex || !ex.id) {
+        skipped++;
+        continue;
+      }
+      if (!ex.owner_username && row.length >= 2 && row[1]) {
+        ex.owner_username = String(row[1]);
+      }
+      if (!ex.owner_name && row.length >= 3 && row[2]) {
+        ex.owner_name = String(row[2]);
+      }
+      var needsDrive = folderAvailable && examHasInlineOffloadableImage_(ex);
+      if (hasMeta && !needsDrive) {
+        skipped++;
+        continue;
+      }
+      saveExamToSheet_(ex);
+      migrated++;
+    } catch (ignore) {
+      skipped++;
+    }
+  }
+
+  var summary = { ok: true, total: total, migrated: migrated, skipped: skipped };
   Logger.log(JSON.stringify(summary));
   return summary;
 }
